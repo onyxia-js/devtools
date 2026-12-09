@@ -22,3 +22,12 @@ For a web preview with sample data or the headless smoke test, run these command
 one dev
 one test
 ```
+
+To try the sandbox on a mobile device, run one of these commands from the repository root.
+
+```sh
+bun run devtools:sandbox --target ios-simulator
+bun run devtools:sandbox --target android
+```
+
+`ios-simulator` launches the native sandbox on the configured iPhone 18 Pro simulator. DevTools pairing is available in the web sandbox. `android` uses ADB to open the paired web sandbox in the browser on a single USB-connected Android device with USB debugging enabled. The pinned One release lacks native Android support.
