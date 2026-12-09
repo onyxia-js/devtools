@@ -9,6 +9,9 @@ export default {
     ],
   },
 
-  app: { name: 'Onyxia DevTools' },
+  app: {
+    name: 'Onyxia DevTools',
+    icon: './assets/icon.png',
+  },
   web: { defaultRenderMode: 'ssg' },
 }
