@@ -30,4 +30,4 @@ bun run devtools:sandbox --target ios-simulator
 bun run devtools:sandbox --target android
 ```
 
-`ios-simulator` launches the native sandbox on the configured iPhone 18 Pro simulator. DevTools pairing is available in the web sandbox. `android` uses ADB to open the paired web sandbox in the browser on a single USB-connected Android device with USB debugging enabled. The pinned One release lacks native Android support.
+Both targets launch native apps. `ios-simulator` uses the configured iPhone 18 Pro simulator and supports live reload. `android` builds a debug APK, installs it with ADB, and launches it on a single USB-connected Android device. The Android build requires an Android-capable One CLI on x86_64 Linux with the Android SDK, NDK, and Java installed. DevTools pairing is currently available in the desktop web sandbox.
