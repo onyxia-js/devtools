@@ -12,10 +12,12 @@ import {
 	type Outcome,
 } from '../../src/devtools/protocol'
 
+import { StyleCalls } from '../../src/devtools/StyleCalls'
 import { type LiveSession, useLiveConnection } from './live-connection.macos'
 
 const tabs = [
 	{ id: 'tweaks', label: 'Tweaks' },
+	{ id: 'styles', label: 'Styles' },
 	{ id: 'actions', label: 'Actions' },
 ] as const
 
@@ -143,8 +145,11 @@ function LiveSessionPanel({
 	const [input, setInput] = useState('{}')
 	const [error, setError] = useState(false)
 	const tweaks = tab === 'tweaks'
+	const styles = tab === 'styles'
 	const actions = session.snapshot.actions
-	const action = tweaks ? undefined : actions.find(({ id }) => id === open)
+	const action =
+		tab === 'actions' ? actions.find(({ id }) => id === open) : undefined
+
 	const results = actions.filter(
 		(item) => !hasFields(item) && outcomes.has(item.id),
 	)
@@ -209,7 +214,7 @@ function LiveSessionPanel({
 			<section
 				className="dt-panel"
 				role="tabpanel"
-				aria-label={tweaks ? 'Tweaks' : 'Actions'}
+				aria-label={tabs.find(({ id }) => id === tab)?.label}
 			>
 				{tweaks && (
 					<div className="dt-toolbar dt-editor-toolbar">
@@ -231,6 +236,8 @@ function LiveSessionPanel({
 							pending={busy}
 							submit={submitTweak}
 						/>
+					) : styles ? (
+						<StyleCalls calls={session.snapshot.styles ?? []} />
 					) : action ? (
 						<ActionEditor
 							key={action.id}
@@ -255,7 +262,7 @@ function LiveSessionPanel({
 						</div>
 					)}
 				</div>
-				{tweaks ? (
+				{styles ? null : tweaks ? (
 					feedback && (
 						<p role="status" className="dt-status">
 							{feedback}
