@@ -1,5 +1,7 @@
 # Onyxia DevTools app
 
+The app uses the shared workspace UI from `onyxia/devtools/ui`. Its One config selects the workspace and Styles contributions with `devtoolsPlugin({ modules: ['onyxia/devtools/workspace', 'onyxia/devtools/styles'] })`. Edit that list to choose which modules contribute tabs.
+
 Install the repository dependencies, then start the connected sandbox from the repository root. The launcher starts One and the local relay and opens a paired sandbox tab.
 
 ```sh

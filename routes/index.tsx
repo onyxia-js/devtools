@@ -1,1 +1,1 @@
-export { default } from 'onyxia/devtools'
+export { DevtoolsPreview as default } from 'onyxia/devtools/ui'
