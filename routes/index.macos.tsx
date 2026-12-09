@@ -1,1 +1,1 @@
-export { default } from "../components/LiveDevtools.macos";
+export { default } from '../components/LiveDevtools.macos'

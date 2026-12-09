@@ -1,1 +1,1 @@
-export { default } from "onyxia/devtools";
+export { default } from 'onyxia/devtools'
