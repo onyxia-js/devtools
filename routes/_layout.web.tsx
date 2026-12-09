@@ -4,7 +4,8 @@ export default function Layout() {
   return (
     <>
       <Head>
-        <title>My One app</title>
+        <title>Onyxia DevTools</title>
+        <style>{"body { margin: 0; }"}</style>
       </Head>
       <Slot />
     </>
