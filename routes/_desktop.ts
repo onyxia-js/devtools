@@ -5,7 +5,7 @@ export default defineDesktop({
   windows: {
     main: {
       route: "/",
-      title: "DevTools — One Sandbox",
+      title: "DevTools",
       size: [420, 720],
       minSize: [380, 360],
       titleBar: "standard",

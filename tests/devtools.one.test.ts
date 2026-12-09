@@ -14,9 +14,7 @@ test(
   "the macOS DevTools window opens with its pin control",
   async () => {
     const app = await open("/");
-    await expect(
-      app.getByRole("window", { name: "DevTools — One Sandbox" }),
-    ).toExist();
+    await expect(app.getByRole("window", { name: "DevTools" })).toExist();
     await expect(app.getByRole("button", { name: "Keep on top" })).toExist();
   },
   { targets: ["macos"] },
