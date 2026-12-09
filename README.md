@@ -16,7 +16,7 @@ cd devtools-app
 one dev --target macos
 ```
 
-The window selects the only connected session automatically. In **Tweaks**, click **Increase Step** once. In **Actions**, click **Run** next to **Increment**. The sandbox should show `Count 2`. Reload the paired tab to reconnect to its session with fresh app state.
+The window selects the only connected session automatically. In **Tweaks**, click **Increase Step** once. In **Actions**, click **Run** next to **Increment**. The sandbox should show `Count 2`. In **Sessions**, confirm the paired sandbox is listed. Open **Logs**, then run `console.warn('DevTools log check')` in the paired browser tab's console and search for `DevTools log check`. Reload the paired tab to reconnect to its session with fresh app state.
 
 For a web preview with sample data or the headless smoke test, run these commands from `devtools-app/`.
 
