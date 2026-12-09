@@ -4,7 +4,12 @@ export default {
   bun: {
     plugins: [
       devtoolsPlugin({
-        modules: ['onyxia/devtools/workspace', 'onyxia/devtools/styles'],
+        modules: [
+          'onyxia/devtools/workspace',
+          'onyxia/devtools/styles',
+          'onyxia/devtools/coreframe',
+          'onyxia/devtools/queries',
+        ],
       }),
     ],
   },
