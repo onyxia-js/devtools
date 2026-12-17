@@ -1,15 +1,80 @@
 {
   "name": "@onyxia-js/devtools",
-  "private": true,
   "type": "module",
   "scripts": {
-    "dev": "one dev --target macos",
-    "web": "one dev",
-    "check": "one check",
-    "test": "one test"
+    "dev": "bun run build && one dev --target macos",
+    "web": "bun run build && one dev",
+    "check": "bun run build && one check && (cd sandbox && one check)",
+    "test": "bun run build && bun test ./test/ && one test && (cd sandbox && one test)",
+    "build": "tsc -p tsconfig.lib.json && tsc -p tsconfig.web.json && cp src/ui/devtools.module.css dist/ui/",
+    "prepack": "bun run build",
+    "sandbox": "bun run build && bun scripts/devtools-sandbox.ts",
+    "format": "onyxia-fmt"
   },
   "dependencies": {
-    "one": "3.3.5",
-    "onyxia": "1.0.0-beta.7"
+    "typescript": "^6.0.3",
+    "zod": "^4"
+  },
+  "version": "0.1.0-beta.0",
+  "license": "MIT",
+  "repository": "github:onyxia-js/devtools",
+  "files": [
+    "dist",
+    "src/**/README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./bridge": {
+      "types": "./dist/bridge/index.d.ts",
+      "default": "./dist/bridge/index.js"
+    },
+    "./bridge/web": {
+      "types": "./dist/bridge/web/index.web.d.ts",
+      "default": "./dist/bridge/web/index.web.js"
+    },
+    "./workspace": {
+      "types": "./dist/workspace/index.d.ts",
+      "default": "./dist/workspace/index.js"
+    },
+    "./styles": {
+      "types": "./dist/styles/index.d.ts",
+      "default": "./dist/styles/index.js"
+    },
+    "./ui": {
+      "types": "./dist/ui/index.d.ts",
+      "default": "./dist/ui/index.js"
+    },
+    "./ui/macos": {
+      "types": "./dist/ui/LiveDevtools.macos.d.ts",
+      "default": "./dist/ui/LiveDevtools.macos.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./relay": {
+      "types": "./dist/relay.d.ts",
+      "default": "./dist/relay.js"
+    }
+  },
+  "peerDependencies": {
+    "one": "^3.2.0",
+    "onyxia": "^1.0.0-beta.7",
+    "react": ">=18.2.0"
+  },
+  "devDependencies": {
+    "@onyxia-js/fmt": "0.5.0",
+    "@types/bun": "^1",
+    "one": "3.9.0",
+    "onyxia": "1.0.0-beta.7",
+    "react": "19.3.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }

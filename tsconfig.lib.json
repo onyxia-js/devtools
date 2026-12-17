@@ -1,0 +1,34 @@
+{
+  "extends": "one/tsconfig/app",
+  "compilerOptions": {
+    "target": "ES2022",
+    "strict": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "paths": {
+      "react": [
+        "./node_modules/one/types/react/index.d.ts"
+      ],
+      "react/*": [
+        "./node_modules/one/types/react/*"
+      ],
+      "csstype": [
+        "./node_modules/one/types/csstype/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "src/css-modules.d.ts",
+    "./node_modules/one/types/packages/one/env/universal.d.ts"
+  ],
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/bridge/web",
+    "src/relay.ts"
+  ]
+}

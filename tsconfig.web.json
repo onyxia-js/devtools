@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.lib.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "bun"
+    ]
+  },
+  "files": [
+    "src/bridge/web/index.web.ts",
+    "src/relay.ts"
+  ],
+  "include": [],
+  "exclude": []
+}
