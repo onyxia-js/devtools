@@ -1,0 +1,15 @@
+{
+  "name": "@onyxia-js/devtools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "one dev --target macos",
+    "web": "one dev",
+    "check": "one check",
+    "test": "one test"
+  },
+  "dependencies": {
+    "one": "3.3.5",
+    "onyxia": "1.0.0-beta.7"
+  }
+}

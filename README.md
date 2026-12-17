@@ -2,30 +2,40 @@
 
 The app uses the shared workspace UI from `onyxia/devtools/ui`. Its One config selects the workspace and Styles contributions with `devtoolsPlugin({ modules: ['onyxia/devtools/workspace', 'onyxia/devtools/styles'] })`. Edit that list to choose which modules contribute tabs.
 
-Install the repository dependencies, then start the connected sandbox from the repository root. The launcher starts One and the local relay and opens a paired sandbox tab.
+## Run the macOS app
+
+With Bun and the One CLI installed, run these commands in this checkout.
+
+```sh
+bun install --frozen-lockfile
+bun run dev
+```
+
+The macOS route loads the built live window directly from the pinned Onyxia package because it has no public export. Check that path and run the macOS test when upgrading Onyxia.
+
+## Connect a sandbox
+
+In a second terminal, run these commands from the root of an [Onyxia checkout](https://github.com/onyxia-js/onyxia). The launcher starts One and the local relay and opens a paired sandbox tab.
 
 ```sh
 bun install --frozen-lockfile
 bun run devtools:sandbox
 ```
 
-In a second terminal, open the native DevTools window.
-
-```sh
-cd devtools-app
-one dev --target macos
-```
-
 The window selects the only connected session automatically. In **Tweaks**, click **Increase Step** once. In **Actions**, click **Run** next to **Increment**. The sandbox should show `Count 2`. In **Sessions**, confirm the paired sandbox is listed. Open **Logs**, then run `console.warn('DevTools log check')` in the paired browser tab's console and search for `DevTools log check`. Reload the paired tab to reconnect to its session with fresh app state.
 
-For a web preview with sample data or the headless smoke test, run these commands from `devtools-app/`.
+## Preview and test
+
+Run the web preview with sample data or the checks separately from this checkout.
 
 ```sh
-one dev
-one test
+bun run web
+bun run check
+bun run test
+one test --target macos
 ```
 
-To try the sandbox on a mobile device, run one of these commands from the repository root.
+To try the sandbox on a mobile device, run one of these commands from the Onyxia repository root.
 
 ```sh
 bun run devtools:sandbox --target ios-simulator
