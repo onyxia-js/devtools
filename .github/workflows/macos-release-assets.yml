@@ -1,0 +1,71 @@
+name: Attach macOS release assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag of an existing published GitHub release
+        required: true
+        type: string
+      build_run_id:
+        description: Successful Prepare macOS release run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-26.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      BUILD_RUN_ID: ${{ inputs.build_run_id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: Verify release and build run
+        id: release
+        run: |
+          case "$BUILD_RUN_ID" in *[!0-9]*|'') echo 'Build run ID must be numeric' >&2; exit 1;; esac
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo 'Invalid release tag' >&2
+            exit 1
+          fi
+          gh release view --json tagName,isDraft -- "$RELEASE_TAG" | jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' >/dev/null
+          workflow_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.status == "completed" and .conclusion == "success" and
+              .path == ".github/workflows/macos-release-build.yml" and .head_repository.full_name == $repo) | .head_sha')"
+          source_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)"
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "workflow_sha=$workflow_sha" >> "$GITHUB_OUTPUT"
+      - name: Download and verify release artifacts
+        id: artifact
+        env:
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          WORKFLOW_SHA: ${{ steps.release.outputs.workflow_sha }}
+        run: |
+          gh run download "$BUILD_RUN_ID" -n "macos-release-$BUILD_RUN_ID" -D "$RUNNER_TEMP/mac-release"
+          result="$(bun scripts/verify-macos-artifact.ts "$RUNNER_TEMP/mac-release" "$RELEASE_TAG" "$SOURCE_SHA" "$WORKFLOW_SHA" "$BUILD_RUN_ID")"
+          image="$(printf '%s' "$result" | jq -er '.image')"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Attach assets to GitHub release
+        env:
+          IMAGE: ${{ steps.artifact.outputs.image }}
+        run: |
+          gh release view --json assets --jq '.assets[].name' -- "$RELEASE_TAG" > "$RUNNER_TEMP/existing-assets"
+          for name in "$IMAGE" appcast.xml macos-provenance.json; do
+            if grep -Fx -- "$name" "$RUNNER_TEMP/existing-assets"; then
+              echo "Release asset already exists: $name" >&2
+              exit 1
+            fi
+          done
+          cp "$RUNNER_TEMP/mac-release/provenance.json" "$RUNNER_TEMP/mac-release/macos-provenance.json"
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/mac-release/$IMAGE" "$RUNNER_TEMP/mac-release/appcast.xml" "$RUNNER_TEMP/mac-release/macos-provenance.json"
