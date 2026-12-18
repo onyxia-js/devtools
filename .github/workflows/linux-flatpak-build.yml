@@ -68,14 +68,15 @@ jobs:
         id: icon
         run: |
           source_sha="$(sha256sum assets/icon.png | cut -d ' ' -f 1)"
-          magick assets/icon.png -resize 512x512 "$RUNNER_TEMP/flatpak-icon.png"
+          magick assets/icon.png -resize 512x512 -strip "$RUNNER_TEMP/flatpak-icon.png"
           generated_sha="$(sha256sum "$RUNNER_TEMP/flatpak-icon.png" | cut -d ' ' -f 1)"
           cp "$RUNNER_TEMP/flatpak-icon.png" assets/icon.png
           echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
           echo "generated_sha=$generated_sha" >> "$GITHUB_OUTPUT"
       - name: Build and install experimental package
         run: |
-          flatpak-builder --user --install --install-deps-from=flathub --repo="$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" scripts/flatpak/dev.onyxia.Devtools.Experiment.yml
+          source_epoch="$(git show -s --format=%ct HEAD)"
+          flatpak-builder --override-source-date-epoch="$source_epoch" --user --install --install-deps-from=flathub --repo="$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" scripts/flatpak/dev.onyxia.Devtools.Experiment.yml
       - name: Check packaged libraries
         run: |
           desktop-file-validate "$HOME/.local/share/flatpak/exports/share/applications/dev.onyxia.Devtools.Experiment.desktop"
