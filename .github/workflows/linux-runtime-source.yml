@@ -41,6 +41,8 @@ jobs:
       - name: Build Linux runtime
         working-directory: ${{ runner.temp }}/one-source/source
         run: |
+          # Ubuntu 24.04 has GIRepository 2.80; dup_default was added in 2.86.
+          python3 -c 'from pathlib import Path; p = Path("packages/peach-engine/core-abi/linux/PeachGI.cpp"); s = p.read_text(); old = "repository = gi_repository_dup_default();"; assert s.count(old) == 1; p.write_text(s.replace(old, "repository = static_cast<GIRepository*>(g_object_ref(gi_repository_get_default()));"))'
           bun install
           bun packages/peach-engine/core-abi/closure/prepare-native.ts host
           bun packages/peach-engine/core-abi/linux/build.ts --out "$RUNNER_TEMP/one-linux-build" --runtime-out "$RUNNER_TEMP/one-linux-runtime"
