@@ -13,3 +13,23 @@
      .map((file) => join(pathops, file))
    const checks = [
      ...cppChecks(Boolean(sanitize), compiler.includes('clang') ? 'clang' : 'gcc'),
+--- a/source/packages/peach-engine/core-abi/closure/build.ts
++++ b/source/packages/peach-engine/core-abi/closure/build.ts
+@@ -1411,7 +1411,7 @@
+   }
+ }
+ function yogaFiles(directory: string): string[] {
+-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
++  return readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).flatMap((entry) => {
+     const path = join(directory, entry.name)
+     return entry.isDirectory()
+       ? yogaFiles(path)
+@@ -1423,7 +1423,7 @@
+ for (const source of yogaFiles(join(native, 'third_party/yoga/yoga'))) {
+   compile(source, 'yoga-' + source.slice(native.length).replaceAll(sep, '-'))
+ }
+-for (const name of light ? [] : readdirSync(join(skia, 'modules/skparagraph/src'))) {
++for (const name of light ? [] : readdirSync(join(skia, 'modules/skparagraph/src')).sort()) {
+   if (name.endsWith('.cpp'))
+     compile(join(skia, 'modules/skparagraph/src', name), 'paragraph-' + name)
+ }
