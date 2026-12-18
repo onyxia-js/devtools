@@ -67,11 +67,16 @@ jobs:
       - run: bun run build
       - run: one check --target linux
       - run: one build --target linux --runtime "$RUNNER_TEMP/one-linux-runtime"
-      - run: one test --target linux --app .one/native/linux/run
+      - name: Archive and extract app
+        run: |
+          tar -C .one/native -czf "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz" linux
+          mkdir "$RUNNER_TEMP/extracted-app"
+          tar -C "$RUNNER_TEMP/extracted-app" -xzf "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz"
+          test -x "$RUNNER_TEMP/extracted-app/linux/run"
+          test -x "$RUNNER_TEMP/extracted-app/linux/one-linux-host"
+      - run: one test --target linux --app "$RUNNER_TEMP/extracted-app/linux/run"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linux-runtime-source-build
-          path: |
-            ${{ runner.temp }}/one-linux-runtime/
-            .one/native/linux/
+          name: linux-app-from-source
+          path: ${{ runner.temp }}/onyxia-devtools-linux-x86_64.tar.gz
           if-no-files-found: error
