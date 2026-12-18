@@ -57,8 +57,20 @@ jobs:
           bun-version: 1.4.5
       - name: Install Flatpak tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y desktop-file-utils faketime flatpak flatpak-builder gnupg imagemagick ostree sway mesa-vulkan-drivers
+          for suite in resolute resolute-updates resolute-security resolute-backports; do
+            printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://snapshot.ubuntu.com/ubuntu/20261217T000000Z %s main universe multiverse restricted\n' "$suite"
+          done > "$RUNNER_TEMP/flatpak-snapshot.list"
+          mkdir -p "$RUNNER_TEMP/flatpak-snapshot-lists/partial"
+          snapshot_opts=(-o "Dir::Etc::sourcelist=$RUNNER_TEMP/flatpak-snapshot.list" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$RUNNER_TEMP/flatpak-snapshot-lists")
+          sudo apt-get "${snapshot_opts[@]}" -o APT::Update::Error-Mode=any update
+          packages=()
+          for package in desktop-file-utils faketime flatpak flatpak-builder gnupg imagemagick ostree sway mesa-vulkan-drivers; do
+            version="$(apt-cache "${snapshot_opts[@]}" madison "$package" | awk 'NR == 1 { print $3 }')"
+            test -n "$version"
+            packages+=("$package=$version")
+          done
+          sudo apt-get "${snapshot_opts[@]}" install -y --allow-downgrades "${packages[@]}"
+          dpkg-query -W -f='${binary:Package} ${Version}\n' | LC_ALL=C sort > "$RUNNER_TEMP/flatpak-host-packages.txt"
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak --user install --noninteractive --no-related flathub org.gnome.Sdk//51 org.gnome.Platform//51
           flatpak --user update --noninteractive --no-related --no-deps --commit=a85a0c893626c65b93e03268a8e869fc179315687d179f8d6807660f1cadc23f org.gnome.Sdk//51
@@ -139,13 +151,14 @@ jobs:
           FLATPAK_ICON_SHA: ${{ steps.icon.outputs.generated_sha }}
         run: |
           digest="$(sha256sum "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak" | cut -d ' ' -f 1)"
+          host_packages_digest="$(sha256sum "$RUNNER_TEMP/flatpak-host-packages.txt" | cut -d ' ' -f 1)"
           version="$(jq -er '.version' package.json)"
           jq -n \
             --arg sourceRunId "$SOURCE_RUN_ID" --arg sourceSha "$SOURCE_SHA" \
             --arg workflowSha "$GITHUB_SHA" --arg buildRunId "$GITHUB_RUN_ID" \
-            --arg version "$version" --arg sha256 "$digest" \
+            --arg version "$version" --arg sha256 "$digest" --arg hostPackagesSha256 "$host_packages_digest" \
             --arg sourceIconSha256 "$SOURCE_ICON_SHA" --arg flatpakIconSha256 "$FLATPAK_ICON_SHA" \
-            '{sourceRunId: $sourceRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, version: $version, bundle: "onyxia-devtools-experiment.flatpak", sha256: $sha256, sourceIconSha256: $sourceIconSha256, flatpakIconSha256: $flatpakIconSha256}' \
+            '{sourceRunId: $sourceRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, version: $version, bundle: "onyxia-devtools-experiment.flatpak", sha256: $sha256, hostPackagesSha256: $hostPackagesSha256, sourceIconSha256: $sourceIconSha256, flatpakIconSha256: $flatpakIconSha256}' \
             > "$RUNNER_TEMP/flatpak-provenance.json"
           if [ -f "$RUNNER_TEMP/archive/linux-app-provenance.json" ]; then
             jq --slurpfile app "$RUNNER_TEMP/archive/linux-app-provenance.json" '. + {appBuild: $app[0]}' \
@@ -158,6 +171,7 @@ jobs:
           path: |
             ${{ runner.temp }}/onyxia-devtools-experiment.flatpak
             ${{ runner.temp }}/flatpak-provenance.json
+            ${{ runner.temp }}/flatpak-host-packages.txt
           if-no-files-found: error
       - name: Test local repository update
         run: |
