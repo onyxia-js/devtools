@@ -7,6 +7,11 @@ on:
         description: Successful Linux app source-build run ID
         required: true
         type: string
+      application_id:
+        description: Flatpak app ID (defaults to the experimental identity)
+        required: false
+        type: string
+        default: dev.onyxia.Devtools.Experiment
 
 permissions:
   actions: read
@@ -16,6 +21,8 @@ jobs:
   build:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    env:
+      APP_ID: ${{ inputs.application_id || 'dev.onyxia.Devtools.Experiment' }}
     steps:
       - name: Resolve source build
         id: source
@@ -23,6 +30,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
         run: |
+          if [[ ! "$APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_-]*){2,}$ ]] || [ "${#APP_ID}" -gt 255 ]; then
+            echo 'Invalid Flatpak application ID' >&2
+            exit 1
+          fi
           case "$SOURCE_RUN_ID" in *[!0-9]*|'') echo 'Source run ID must be numeric' >&2; exit 1;; esac
           run_info="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
           run_sha="$(jq -er --arg repo "$GITHUB_REPOSITORY" '
@@ -52,6 +63,23 @@ jobs:
         with:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
+      - name: Prepare application identity
+        run: |
+          python3 - <<'PYCODE'
+          import os
+          from pathlib import Path
+
+          app_id = os.environ['APP_ID']
+          original = 'dev.onyxia.Devtools.Experiment'
+          if app_id != original:
+              directory = Path('scripts/flatpak')
+              manifest = (directory / f'{original}.yml').read_text()
+              desktop = (directory / f'{original}.desktop').read_text()
+              (directory / f'{app_id}.yml').write_text(manifest.replace(original, app_id))
+              (directory / f'{app_id}.desktop').write_text(
+                  desktop.replace(original, app_id).replace('Onyxia DevTools (Experimental)', 'Onyxia DevTools')
+              )
+          PYCODE
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
@@ -91,18 +119,18 @@ jobs:
       - name: Build and install experimental package
         run: |
           source_epoch="$(git show -s --format=%ct HEAD)"
-          flatpak-builder --override-source-date-epoch="$source_epoch" --user --install --install-deps-from=flathub --repo="$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" scripts/flatpak/dev.onyxia.Devtools.Experiment.yml
+          flatpak-builder --override-source-date-epoch="$source_epoch" --user --install --install-deps-from=flathub --repo="$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" scripts/flatpak/"$APP_ID".yml
           test "$(flatpak --user info --show-commit org.gnome.Sdk//51)" = a85a0c893626c65b93e03268a8e869fc179315687d179f8d6807660f1cadc23f
           test "$(flatpak --user info --show-commit org.gnome.Platform//51)" = 18d6cb3c63a9e3578f1ae8607f67c8889bce00df7d7b57b60b282a9947a3bc1a
       - name: Check packaged libraries
         run: |
-          desktop-file-validate "$HOME/.local/share/flatpak/exports/share/applications/dev.onyxia.Devtools.Experiment.desktop"
-          test -f "$HOME/.local/share/flatpak/exports/share/icons/hicolor/512x512/apps/dev.onyxia.Devtools.Experiment.png"
+          desktop-file-validate "$HOME/.local/share/flatpak/exports/share/applications/$APP_ID.desktop"
+          test -f "$HOME/.local/share/flatpak/exports/share/icons/hicolor/512x512/apps/$APP_ID.png"
           expected="$(sha256sum _flatpak-payload/linux/one-linux-host | cut -d ' ' -f 1)"
-          actual="$(flatpak run --command=sha256sum dev.onyxia.Devtools.Experiment /app/lib/onyxia-devtools/one-linux-host | cut -d ' ' -f 1)"
+          actual="$(flatpak run --command=sha256sum "$APP_ID" /app/lib/onyxia-devtools/one-linux-host | cut -d ' ' -f 1)"
           test "$expected" = "$actual"
           for binary in one-linux-host peach-linux.node; do
-            flatpak run --command=ldd dev.onyxia.Devtools.Experiment "/app/lib/onyxia-devtools/$binary" | tee "$RUNNER_TEMP/$binary.libraries"
+            flatpak run --command=ldd "$APP_ID" "/app/lib/onyxia-devtools/$binary" | tee "$RUNNER_TEMP/$binary.libraries"
             if grep -F 'not found' "$RUNNER_TEMP/$binary.libraries"; then
               exit 1
             fi
@@ -122,7 +150,7 @@ jobs:
           mkdir "$RUNNER_TEMP/flatpak-test-tmp"
           cat > "$RUNNER_TEMP/flatpak-test-app" <<'EOF'
           #!/bin/sh
-          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
+          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES "$APP_ID" "$@"
           status=$?
           echo "Flatpak launcher exited with status $status" >&2
           exit "$status"
@@ -138,9 +166,9 @@ jobs:
           # OSTree embeds the current time in the static delta; freeze only bundle generation.
           bundle_time="$(date -u -d "@$source_epoch" '+%Y-%m-%d %H:%M:%S')"
           TZ=UTC FAKETIME_DONT_FAKE_MONOTONIC=1 faketime -f "$bundle_time" \
-            flatpak build-bundle "$RUNNER_TEMP/bundle-repo" "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak" dev.onyxia.Devtools.Experiment
+            flatpak build-bundle "$RUNNER_TEMP/bundle-repo" "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak" "$APP_ID"
           ostree --repo="$RUNNER_TEMP/bundle-check-repo" init --mode=archive
-          ref=app/dev.onyxia.Devtools.Experiment/x86_64/master
+          ref="app/$APP_ID/x86_64/master"
           flatpak build-import-bundle --ref="$ref" "$RUNNER_TEMP/bundle-check-repo" "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak"
           test "$(ostree --repo="$RUNNER_TEMP/bundle-check-repo" rev-parse "$ref")" = "$(ostree --repo="$RUNNER_TEMP/bundle-repo" rev-parse "$ref")"
       - name: Record package provenance
@@ -156,9 +184,9 @@ jobs:
           jq -n \
             --arg sourceRunId "$SOURCE_RUN_ID" --arg sourceSha "$SOURCE_SHA" \
             --arg workflowSha "$GITHUB_SHA" --arg buildRunId "$GITHUB_RUN_ID" \
-            --arg version "$version" --arg sha256 "$digest" --arg hostPackagesSha256 "$host_packages_digest" \
+            --arg version "$version" --arg appId "$APP_ID" --arg sha256 "$digest" --arg hostPackagesSha256 "$host_packages_digest" \
             --arg sourceIconSha256 "$SOURCE_ICON_SHA" --arg flatpakIconSha256 "$FLATPAK_ICON_SHA" \
-            '{sourceRunId: $sourceRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, version: $version, bundle: "onyxia-devtools-experiment.flatpak", sha256: $sha256, hostPackagesSha256: $hostPackagesSha256, sourceIconSha256: $sourceIconSha256, flatpakIconSha256: $flatpakIconSha256}' \
+            '{sourceRunId: $sourceRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, version: $version, appId: $appId, bundle: "onyxia-devtools-experiment.flatpak", sha256: $sha256, hostPackagesSha256: $hostPackagesSha256, sourceIconSha256: $sourceIconSha256, flatpakIconSha256: $flatpakIconSha256}' \
             > "$RUNNER_TEMP/flatpak-provenance.json"
           if [ -f "$RUNNER_TEMP/archive/linux-app-provenance.json" ]; then
             jq --slurpfile app "$RUNNER_TEMP/archive/linux-app-provenance.json" '. + {appBuild: $app[0]}' \
@@ -176,15 +204,15 @@ jobs:
       - name: Test local repository update
         run: |
           flatpak --user remote-add --no-gpg-verify onyxia-test "$RUNNER_TEMP/flatpak-repo"
-          flatpak --user install --noninteractive -y --reinstall onyxia-test dev.onyxia.Devtools.Experiment
-          before="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
+          flatpak --user install --noninteractive -y --reinstall onyxia-test "$APP_ID"
+          before="$(flatpak --user info --show-commit "$APP_ID")"
           mkdir -p "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools"
           printf '%s\n' updated > "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools/update-probe"
           flatpak build-export "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build"
-          flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment
-          after="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
+          flatpak --user update --noninteractive -y "$APP_ID"
+          after="$(flatpak --user info --show-commit "$APP_ID")"
           test "$before" != "$after"
-          test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = updated
+          test "$(flatpak run --command=cat "$APP_ID" /app/share/onyxia-devtools/update-probe)" = updated
       - name: Test signed repository updates
         run: |
           export GNUPGHOME="$RUNNER_TEMP/flatpak-test-gpg"
@@ -196,17 +224,17 @@ jobs:
           flatpak build-export --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build"
           flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$RUNNER_TEMP/flatpak-repo"
           flatpak --user remote-add --gpg-import="$RUNNER_TEMP/flatpak-test-public.gpg" onyxia-signed "$RUNNER_TEMP/flatpak-repo"
-          flatpak --user install --noninteractive -y --reinstall onyxia-signed dev.onyxia.Devtools.Experiment
-          test "$(flatpak --user info --show-origin dev.onyxia.Devtools.Experiment)" = onyxia-signed
+          flatpak --user install --noninteractive -y --reinstall onyxia-signed "$APP_ID"
+          test "$(flatpak --user info --show-origin "$APP_ID")" = onyxia-signed
           printf '%s\n' signed-update > "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools/update-probe"
           flatpak build-export --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build"
           flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$RUNNER_TEMP/flatpak-repo"
-          flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment
-          test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-update
-          signed_commit="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
+          flatpak --user update --noninteractive -y "$APP_ID"
+          test "$(flatpak run --command=cat "$APP_ID" /app/share/onyxia-devtools/update-probe)" = signed-update
+          signed_commit="$(flatpak --user info --show-commit "$APP_ID")"
           ostree --repo="$RUNNER_TEMP/verification-repo" init --mode=archive
           ostree --repo="$RUNNER_TEMP/verification-repo" remote add --set=gpg-verify=true --gpg-import="$RUNNER_TEMP/flatpak-test-public.gpg" onyxia-trusted "file://$RUNNER_TEMP/flatpak-repo"
-          ref='app/dev.onyxia.Devtools.Experiment/x86_64/master'
+          ref="app/$APP_ID/x86_64/master"
           ostree --repo="$RUNNER_TEMP/verification-repo" pull --untrusted --commit-metadata-only onyxia-trusted "$ref@$signed_commit"
           printf '%s\n' unsigned-update > "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools/update-probe"
           unsigned_commit="$(flatpak build-export "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" | awk '/^Commit:/ { print $2 }')"
@@ -216,7 +244,7 @@ jobs:
           fi
           flatpak build-update-repo "$RUNNER_TEMP/flatpak-repo"
           flatpak --user remote-add --no-gpg-verify onyxia-inspection "$RUNNER_TEMP/flatpak-repo"
-          test "$(flatpak --user remote-info --show-commit onyxia-inspection dev.onyxia.Devtools.Experiment)" = "$unsigned_commit"
+          test "$(flatpak --user remote-info --show-commit onyxia-inspection "$APP_ID")" = "$unsigned_commit"
           if ostree --repo="$RUNNER_TEMP/verification-repo" pull --untrusted --commit-metadata-only onyxia-trusted "$ref@$unsigned_commit" > "$RUNNER_TEMP/unsigned-signature.log" 2>&1; then
             echo 'Unsigned commit passed GPG verification' >&2
             exit 1
@@ -224,7 +252,7 @@ jobs:
           cat "$RUNNER_TEMP/unsigned-signature.log"
           grep -Ei 'gpg|signature|verification' "$RUNNER_TEMP/unsigned-signature.log"
           # A skipped remote can still yield exit status zero; inspect the installed commit and error.
-          flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment > "$RUNNER_TEMP/unsigned-update.log" 2>&1 || true
+          flatpak --user update --noninteractive -y "$APP_ID" > "$RUNNER_TEMP/unsigned-update.log" 2>&1 || true
           cat "$RUNNER_TEMP/unsigned-update.log"
-          test "$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)" = "$signed_commit"
-          test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-update
+          test "$(flatpak --user info --show-commit "$APP_ID")" = "$signed_commit"
+          test "$(flatpak run --command=cat "$APP_ID" /app/share/onyxia-devtools/update-probe)" = signed-update
