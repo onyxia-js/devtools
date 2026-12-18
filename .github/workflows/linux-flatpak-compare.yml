@@ -1,0 +1,53 @@
+name: Compare experimental Flatpak bundles
+
+on:
+  workflow_dispatch:
+    inputs:
+      first_run_id:
+        description: First successful Flatpak experiment run ID
+        required: true
+        type: string
+      second_run_id:
+        description: Second successful Flatpak experiment run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Install inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree
+      - name: Download and compare bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRST_RUN_ID: ${{ inputs.first_run_id }}
+          SECOND_RUN_ID: ${{ inputs.second_run_id }}
+        run: |
+          for label in first second; do
+            if [ "$label" = first ]; then run_id="$FIRST_RUN_ID"; else run_id="$SECOND_RUN_ID"; fi
+            case "$run_id" in *[!0-9]*|'') echo 'Run ID must be numeric' >&2; exit 1;; esac
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+              .status == "completed" and .conclusion == "success" and
+              .path == ".github/workflows/linux-flatpak-build.yml" and .head_repository.full_name == $repo' >/dev/null
+            gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n linux-flatpak-experiment -D "$RUNNER_TEMP/$label"
+            expected="$(jq -er .sha256 "$RUNNER_TEMP/$label/flatpak-provenance.json")"
+            actual="$(sha256sum "$RUNNER_TEMP/$label/onyxia-devtools-experiment.flatpak" | cut -d ' ' -f 1)"
+            test "$expected" = "$actual"
+          done
+          sha256sum "$RUNNER_TEMP"/{first,second}/onyxia-devtools-experiment.flatpak
+          ostree --repo="$RUNNER_TEMP/repo" init --mode=archive
+          for label in first second; do
+            flatpak build-import-bundle --ref="app/dev.onyxia.Devtools.Experiment/x86_64/$label" \
+              "$RUNNER_TEMP/repo" "$RUNNER_TEMP/$label/onyxia-devtools-experiment.flatpak"
+            ostree --repo="$RUNNER_TEMP/repo" show "app/dev.onyxia.Devtools.Experiment/x86_64/$label"
+          done
+          ostree --repo="$RUNNER_TEMP/repo" diff \
+            app/dev.onyxia.Devtools.Experiment/x86_64/first \
+            app/dev.onyxia.Devtools.Experiment/x86_64/second
