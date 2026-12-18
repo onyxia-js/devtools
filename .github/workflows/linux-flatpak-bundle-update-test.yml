@@ -17,6 +17,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Install tools and runtime
         run: |
           sudo apt-get update
@@ -43,13 +46,17 @@ jobs:
           gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Flatpak bootstrap test <flatpak-bootstrap@example.invalid>' rsa2048 sign 1d
           key="$(gpg --batch --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
           test -n "$key"
-          gpg --batch --export "$key" > "$RUNNER_TEMP/public.gpg"
-          repo="$RUNNER_TEMP/update-repo"
-          ref=app/dev.onyxia.Devtools.Experiment/x86_64/master
-          ostree --repo="$repo" init --mode=archive
-          flatpak build-import-bundle --ref="$ref" "$repo" "$RUNNER_TEMP/bundle/onyxia-devtools-experiment.flatpak"
-          flatpak build-sign --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo" dev.onyxia.Devtools.Experiment master
-          flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo"
+          bundle="$RUNNER_TEMP/bundle/onyxia-devtools-experiment.flatpak"
+          if scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/invalid" dev.onyxia.Devtools.Experiment master https://example.invalid "$key"; then
+            echo 'Experimental identity was accepted for production' >&2
+            exit 1
+          fi
+          if scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/invalid" dev.onyxia.Devtools.Experiment master http://example.invalid "$key" --test-loopback; then
+            echo 'Non-loopback HTTP URL was accepted' >&2
+            exit 1
+          fi
+          scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment master http://127.0.0.1:18765 "$key" --test-loopback
+          repo="$RUNNER_TEMP/staged/repo"
           python3 -m http.server 18765 --bind 127.0.0.1 --directory "$repo" > "$RUNNER_TEMP/http.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
@@ -58,9 +65,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18765/summary -o /dev/null
-          flatpak build-bundle --repo-url=http://127.0.0.1:18765 --gpg-keys="$RUNNER_TEMP/public.gpg" \
-            "$repo" "$RUNNER_TEMP/with-updates.flatpak" dev.onyxia.Devtools.Experiment master
-          flatpak --user install --noninteractive --bundle "$RUNNER_TEMP/with-updates.flatpak"
+          flatpak --user install --noninteractive --bundle "$RUNNER_TEMP/staged/app.flatpak"
           remote="$(flatpak --user info --show-origin dev.onyxia.Devtools.Experiment)"
           test "$(ostree --repo="$HOME/.local/share/flatpak/repo" remote show-url "$remote")" = http://127.0.0.1:18765
           test "$(ostree --repo="$HOME/.local/share/flatpak/repo" config get "remote \"$remote\".gpg-verify")" = true
