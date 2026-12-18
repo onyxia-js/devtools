@@ -24,12 +24,29 @@ jobs:
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
         run: |
           case "$SOURCE_RUN_ID" in *[!0-9]*|'') echo 'Source run ID must be numeric' >&2; exit 1;; esac
-          source_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+          run_info="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          run_sha="$(jq -er --arg repo "$GITHUB_REPOSITORY" '
             select(.status == "completed" and .conclusion == "success" and
               (.path == ".github/workflows/linux-runtime-source.yml" or .path == ".github/workflows/linux-app-pinned-runtime.yml") and
-              .head_repository.full_name == $repo) | .head_sha')"
+              .head_repository.full_name == $repo) | .head_sha' <<< "$run_info")"
+          source_path="$(jq -er .path <<< "$run_info")"
+          gh run download "$SOURCE_RUN_ID" -n linux-app-from-source -D "$RUNNER_TEMP/archive"
+          source_sha="$run_sha"
+          if [ "$source_path" = '.github/workflows/linux-app-pinned-runtime.yml' ]; then
+            provenance="$RUNNER_TEMP/archive/linux-app-provenance.json"
+            runtime_id="$(jq -er --arg run "$SOURCE_RUN_ID" --arg sha "$run_sha" '
+              select(.buildRunId == $run and .workflowSha == $sha and (.runtimeRunId | test("^[0-9]+$"))) | .runtimeRunId' "$provenance")"
+            source_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$runtime_id" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+              select(.status == "completed" and .conclusion == "success" and
+                .path == ".github/workflows/linux-build-environment.yml" and .head_repository.full_name == $repo) | .head_sha')"
+            test "$(jq -er .sourceSha "$provenance")" = "$source_sha"
+          fi
+          if [ -f "$RUNNER_TEMP/archive/linux-app-provenance.json" ]; then
+            expected="$(jq -er '.sha256' "$RUNNER_TEMP/archive/linux-app-provenance.json")"
+            actual="$(sha256sum "$RUNNER_TEMP/archive/onyxia-devtools-linux-x86_64.tar.gz" | cut -d ' ' -f 1)"
+            test "$expected" = "$actual"
+          fi
           echo "sha=$source_sha" >> "$GITHUB_OUTPUT"
-          source_path="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq .path)"
           echo "path=$source_path" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -44,23 +61,7 @@ jobs:
           sudo apt-get install -y desktop-file-utils flatpak flatpak-builder gnupg imagemagick ostree sway mesa-vulkan-drivers
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Download experimental app
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
-          SOURCE_PATH: ${{ steps.source.outputs.path }}
         run: |
-          gh run download "$SOURCE_RUN_ID" -n linux-app-from-source -D "$RUNNER_TEMP/archive"
-          if [ "$SOURCE_PATH" = '.github/workflows/linux-app-pinned-runtime.yml' ]; then
-            jq -e --arg run "$SOURCE_RUN_ID" --arg sha "$SOURCE_SHA" \
-              '.buildRunId == $run and .sourceSha == $sha and (.runtimeRunId | test("^[0-9]+$"))' \
-              "$RUNNER_TEMP/archive/linux-app-provenance.json" >/dev/null
-          fi
-          if [ -f "$RUNNER_TEMP/archive/linux-app-provenance.json" ]; then
-            expected="$(jq -er '.sha256' "$RUNNER_TEMP/archive/linux-app-provenance.json")"
-            actual="$(sha256sum "$RUNNER_TEMP/archive/onyxia-devtools-linux-x86_64.tar.gz" | cut -d ' ' -f 1)"
-            test "$expected" = "$actual"
-          fi
           mkdir _flatpak-payload
           tar -C _flatpak-payload -xzf "$RUNNER_TEMP/archive/onyxia-devtools-linux-x86_64.tar.gz"
       - name: Prepare Flatpak icon
