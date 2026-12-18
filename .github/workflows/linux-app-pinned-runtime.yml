@@ -112,8 +112,9 @@ jobs:
           print(f'Removed {count} generated debug ID comments')
           PY
       - name: Archive app deterministically
+        shell: bash
         run: |
-          source_epoch="$(git show -s --format=%ct HEAD)"
+          source_epoch="$(git -c safe.directory="$GITHUB_WORKSPACE" show -s --format=%ct HEAD)"
           tar --sort=name --mtime="@$source_epoch" --owner=0 --group=0 --numeric-owner \
             -C .one/native -cf - linux | gzip -n > "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
