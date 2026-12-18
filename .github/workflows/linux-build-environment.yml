@@ -17,7 +17,10 @@ jobs:
     steps:
       - name: Install build dependencies from snapshot
         run: |
-          apt-get -S "$UBUNTU_SNAPSHOT" update
+          # The minimal base image needs a CA bundle before it can access the HTTPS snapshot.
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates
+          apt-get -o APT::Update::Error-Mode=any -S "$UBUNTU_SNAPSHOT" update
           apt-get -S "$UBUNTU_SNAPSHOT" install -y --no-install-recommends \
             build-essential ca-certificates clang curl git python3 pkg-config libnode-dev \
             libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev \
