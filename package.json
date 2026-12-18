@@ -5,11 +5,13 @@
     "dev": "bun run build && one dev --target macos",
     "web": "bun run build && one dev",
     "check": "bun run build && one check && (cd sandbox && one check)",
-    "test": "bun run build && bun test ./test/ && one test && (cd sandbox && one test)",
+    "test": "bun run build && bun test ./test/ && bun run test:preview && one test && (cd sandbox && one test)",
     "build": "tsc -p tsconfig.lib.json && tsc -p tsconfig.web.json && cp src/ui/devtools.module.css dist/ui/",
     "prepack": "bun run build",
     "sandbox": "bun run build && bun scripts/devtools-sandbox.ts",
-    "format": "onyxia-fmt"
+    "format": "onyxia-fmt",
+    "preview": "bun run build && cd sandbox && bun ../dist/preview/cli.js",
+    "test:preview": "cd sandbox && bun ../dist/preview/cli.js --test ../scripts/preview-tests/window.ts"
   },
   "dependencies": {
     "typescript": "^6.0.3",
@@ -58,6 +60,14 @@
     "./relay": {
       "types": "./dist/relay.d.ts",
       "default": "./dist/relay.js"
+    },
+    "./preview": {
+      "types": "./dist/preview/index.d.ts",
+      "default": "./dist/preview/index.js"
+    },
+    "./preview/window": {
+      "types": "./dist/preview/Window.d.ts",
+      "default": "./dist/preview/Window.js"
     }
   },
   "peerDependencies": {
@@ -76,5 +86,8 @@
     "react": {
       "optional": true
     }
+  },
+  "bin": {
+    "onyxia-preview": "dist/preview/cli.js"
   }
 }

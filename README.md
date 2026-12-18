@@ -88,3 +88,71 @@ bun run sandbox --target android
 ```
 
 Both targets launch native apps. `ios-simulator` uses the configured iPhone 18 Pro simulator and supports live reload. `android` builds a debug APK, installs it with ADB, and launches it on a single USB-connected Android device. The Android build requires an Android-capable One CLI on x86_64 Linux with the Android SDK, NDK, and Java installed. DevTools pairing is currently available in the desktop web sandbox.
+
+## Component previews on macOS
+
+Run `bun run preview` in this checkout to open the sandbox examples in a separate One window. You can leave the sandbox and DevTools viewer running. The preview process needs no relay or pairing.
+
+### Add previews to a One app
+
+1. Install the package with `bun add -d @onyxia-js/devtools`. Keep One, React and Onyxia installed in the app. Use the same Bun and One CLI you use for native development.
+2. Add the preview module to the plugin in the app's `one.config.ts`.
+
+   ```ts
+   import { devtoolsPlugin } from '@onyxia-js/devtools'
+
+   export default {
+     bun: {
+       plugins: [
+         devtoolsPlugin({
+           modules: [
+             '@onyxia-js/devtools/workspace',
+             '@onyxia-js/devtools/styles',
+             '@onyxia-js/devtools/preview',
+           ],
+         }),
+       ],
+     },
+   }
+   ```
+
+3. Create `components/Avatar.preview.tsx` beside your component, outside the routes directory.
+
+   ```tsx
+   import { Avatar } from './Avatar'
+
+   export function Default() {
+     return <Avatar name="Alice" />
+   }
+
+   export function LongName() {
+     return <Avatar name="Alexandria Montgomery" />
+   }
+   ```
+
+4. From the app directory, run `bun run onyxia-preview`. Select **Avatar · Compare** to mount both examples. Search filters the sidebar. Width, height and light/dark color scheme apply to all canvases. Each card has its own props, React state, actions, logs and tweak store. **Reset** remounts visible examples. **Reload** also regenerates the catalog for One's development server. **Open source** opens the preview file in the macOS text editor. The header shows the declaration line. Stop the launcher with Ctrl+C.
+
+### Props, tweaks and providers
+
+Use the optional helper for editable primitive props. The component determines the props type. Supply select choices explicitly for a union. Other strings, numbers and booleans get text, number and switch controls. Functions, elements and objects remain local.
+
+```tsx
+import { preview } from '@onyxia-js/devtools/preview'
+import { Button } from './Button'
+
+const button = preview(Button, { variant: ['primary', 'secondary'] })
+export const Primary = button({ variant: 'primary', disabled: false, children: 'Save' })
+export const Disabled = button({ variant: 'primary', disabled: true, children: 'Save' })
+```
+
+Use `useTweak` from `onyxia/tweaks` anywhere in the tree. Primitive tweaks appear alongside the props. For comparison-safe actions and logs, call `const scope = usePreview()` from `@onyxia-js/devtools/preview`, then use `scope.log(message)` and register a handler in an effect that returns the cleanup from `scope.register(name, handler)`. See [Counter](sandbox/components/Counter.preview.tsx) and [SaveButton](sandbox/components/SaveButton.preview.tsx).
+
+Single-example mode also lists window-wide Onyxia commands (run without arguments), console messages and recorded Panda style calls. These APIs and module-level variables are process-wide. Avoid global mutable fixtures or duplicate global command registrations in comparison mode. Create providers inside the default wrapper in [preview.setup.tsx](sandbox/preview.setup.tsx) at the project root to give each card fresh context.
+
+### Discovery and testing
+
+The plugin scans `**/*.preview.tsx` under its root for uppercase named component exports. Reserve uppercase exports for examples. It reads syntax without executing fixtures. The launcher emits dynamic imports in a temporary `.onyxia-preview-*` One project. Selecting a card loads its module, including any module-level side effects. Bundling into separate chunks depends on One. Ordinary app builds never import this registry. Keep fixtures out of app imports and route discovery.
+
+Set `previews: { include: ['components/**/*.preview.tsx', '../design-system/src/**/*.preview.tsx'] }` in `devtoolsPlugin` to replace the default. IDs use the relative path and export, such as `components/Avatar#LongName`. The launcher rescans every 1.2 seconds. Restart after changing configuration. The host reuses Bun plugins and has its own desktop routes and app settings. Use macOS-compatible imports.
+
+Run `bun run test:preview` after building this package to exercise the sandbox window headlessly. In a consumer, `bun run onyxia-preview --test path/to/test.ts` runs a standalone [One test](scripts/preview-tests/window.ts) in the generated project.
