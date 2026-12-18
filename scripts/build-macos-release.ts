@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { desktopReleaseVersion } from './desktop-release-version.ts'
+import { verifySparkleKey } from './verify-sparkle-key.ts'
 
 const { RELEASE_TAG, RELEASE_BUILD_NUMBER, ONE_UPDATE_FEED, MACOS_SIGNING_IDENTITY, MACOS_BUNDLE_ID } = process.env
 const required = [
@@ -48,6 +49,7 @@ for (const name of ['ONE_SPARKLE_PRIVATE_KEY_FILE', 'APPLE_API_KEY_FILE'] as con
 
 for (const file of [
   'bin/generate_appcast',
+  'bin/sign_update',
   'Sparkle.framework/Versions/Current/Autoupdate',
   'Sparkle.framework/Versions/Current/Updater.app/Contents/MacOS/Updater',
   'Sparkle.framework/Versions/Current/XPCServices/Installer.xpc/Contents/MacOS/Installer',
@@ -62,6 +64,11 @@ for (const file of [
 
 const pkg = await Bun.file('package.json').json()
 const release = desktopReleaseVersion(RELEASE_TAG!, pkg.version, RELEASE_BUILD_NUMBER!)
+await verifySparkleKey(
+  process.env.ONE_SPARKLE_PUBLIC_KEY!,
+  process.env.ONE_SPARKLE_PRIVATE_KEY_FILE!,
+  join(process.env.ONE_SPARKLE_DIR!, 'bin/sign_update'),
+)
 const command = Bun.spawn(
   [
     'one',

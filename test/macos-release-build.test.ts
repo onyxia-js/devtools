@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { generateKeyPairSync } from 'node:crypto'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
@@ -14,6 +15,11 @@ test('macOS release validates inputs before invoking One with the mapped version
     await mkdir(bin)
     await mkdir(join(sparkle, 'bin'), { recursive: true })
     await writeFile(join(sparkle, 'bin', 'generate_appcast'), '')
+    await writeFile(
+      join(sparkle, 'bin', 'sign_update'),
+      '#!/usr/bin/env bun\nimport { sign } from "node:crypto"\nimport { readFileSync } from "node:fs"\nconsole.log(sign(null, readFileSync(process.argv.at(-1)), readFileSync(process.argv[3])).toString("base64"))\n',
+    )
+    await chmod(join(sparkle, 'bin', 'sign_update'), 0o755)
     for (const component of [
       'Autoupdate',
       'Updater.app/Contents/MacOS/Updater',
@@ -27,7 +33,8 @@ test('macOS release validates inputs before invoking One with the mapped version
     }
 
     await writeFile(join(root, 'apple.key'), '')
-    await writeFile(join(root, 'sparkle.key'), '')
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+    await writeFile(join(root, 'sparkle.key'), privateKey.export({ format: 'pem', type: 'pkcs8' }))
     await writeFile(join(bin, 'one'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$TEST_ARGS"\n')
     await chmod(join(bin, 'one'), 0o755)
     await writeFile(join(bin, 'plutil'), '#!/bin/sh\nprintf "%s\\n" "$TEST_BUNDLE_ID"\n')
@@ -44,7 +51,10 @@ test('macOS release validates inputs before invoking One with the mapped version
       MACOS_BUNDLE_ID: 'dev.onyxia.Devtools.Candidate',
       TEST_BUNDLE_ID: 'dev.onyxia.Devtools.Candidate',
       ONE_SPARKLE_DIR: sparkle,
-      ONE_SPARKLE_PUBLIC_KEY: 'test-public-key',
+      ONE_SPARKLE_PUBLIC_KEY: publicKey
+        .export({ format: 'der', type: 'spki' })
+        .subarray(-32)
+        .toString('base64'),
       ONE_SPARKLE_PRIVATE_KEY_FILE: join(root, 'sparkle.key'),
       APPLE_API_KEY_FILE: join(root, 'apple.key'),
       APPLE_API_KEY: 'test-key-id',
@@ -90,6 +100,15 @@ test('macOS release validates inputs before invoking One with the mapped version
     const missingId = run({ MACOS_BUNDLE_ID: '' })
 
     expect(await missingId.exited).not.toBe(0)
+    expect(await Bun.file(output).exists()).toBe(false)
+
+    const otherKey = generateKeyPairSync('ed25519')
+      .publicKey.export({ format: 'der', type: 'spki' })
+      .subarray(-32)
+      .toString('base64')
+    const wrongKey = run({ ONE_SPARKLE_PUBLIC_KEY: otherKey })
+
+    expect(await wrongKey.exited).not.toBe(0)
     expect(await Bun.file(output).exists()).toBe(false)
 
     const wrongId = run({ TEST_BUNDLE_ID: 'dev.onyxia.Devtools.Other' })
