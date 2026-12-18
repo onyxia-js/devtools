@@ -87,7 +87,7 @@ jobs:
           mkdir "$HOME/test-tmp"
           cat > "$HOME/flatpak-test-app" <<'WRAPPER'
           #!/bin/sh
-          flatpak run --verbose --command=/app/lib/onyxia-devtools/one-linux-host --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment dev.onyxia.Devtools.Experiment "Onyxia DevTools"
+          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
           WRAPPER
           chmod +x "$HOME/flatpak-test-app"
           FLATPAK_USER_DIR="$HOME/.local/share/flatpak" TMPDIR="$HOME/test-tmp" one test --target linux --app "$HOME/flatpak-test-app"

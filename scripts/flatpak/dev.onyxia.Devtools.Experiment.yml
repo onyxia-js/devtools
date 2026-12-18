@@ -44,7 +44,8 @@ modules:
       - type: script
         dest-filename: onyxia-devtools
         commands:
-          - exec /app/lib/onyxia-devtools/run "$@"
+          # One's generated run script hardcodes dev.one.App; GTK must own the Flatpak ID.
+          - exec /app/lib/onyxia-devtools/one-linux-host "$FLATPAK_ID" "Onyxia DevTools"
       - type: file
         path: dev.onyxia.Devtools.Experiment.desktop
       - type: file

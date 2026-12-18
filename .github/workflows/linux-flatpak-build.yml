@@ -157,7 +157,7 @@ jobs:
           EOF
           chmod +x "$RUNNER_TEMP/flatpak-test-app"
           FLATPAK_USER_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak" \
-            TMPDIR="$RUNNER_TEMP/flatpak-test-tmp" one test --target linux --app "$RUNNER_TEMP/flatpak-test-app"
+            TMPDIR="$RUNNER_TEMP/flatpak-test-tmp" dbus-run-session -- one test --target linux --app "$RUNNER_TEMP/flatpak-test-app"
       - name: Create experimental bundle
         run: |
           source_epoch="$(git show -s --format=%ct HEAD)"
