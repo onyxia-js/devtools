@@ -29,7 +29,7 @@ Configure these repository Actions secrets through GitHub's secret interface. Ne
 | `APPLE_API_ISSUER` | App Store Connect issuer ID. |
 | `SPARKLE_PRIVATE_KEY_BASE64` | Base64-encoded file containing the Sparkle Ed25519 private key. |
 
-The workflow imports the certificate into a temporary runner keychain, checks the Sparkle download digest, and asks One to sign, notarize, staple, and generate an appcast. It saves the output as an Actions artifact. This is not a publication step.
+The workflow imports the certificate into a temporary runner keychain, checks the Sparkle download digest, and asks One to sign, notarize, staple, and generate an appcast. It saves the output as an Actions artifact, including a provenance file with the tag, source and workflow commits, version, build number, and SHA-256 hashes of the DMG and appcast. This is not a publication step.
 
 The update host must serve `appcast.xml` at the configured feed URL and each generated DMG at the URL in that feed. Choose durable hosting and separate beta/stable feeds before distributing the first app; an app's embedded feed URL determines where it checks for updates. Verify a downloaded, notarized build and a subsequent update on a clean Mac before considering the process ready. The current automatically generated bundle identifier also needs a deliberate distribution identity.
 

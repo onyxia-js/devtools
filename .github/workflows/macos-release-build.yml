@@ -81,6 +81,23 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: bun scripts/build-macos-release.ts
+      - name: Record release provenance
+        run: |
+          release_dir=".one/native/macos/release/$RELEASE_BUILD_NUMBER"
+          set -- "$release_dir"/*.dmg
+          test "$#" -eq 1 && test -f "$1" && test -f "$release_dir/appcast.xml"
+          image="$1"
+          image_sha="$(shasum -a 256 "$image" | cut -d ' ' -f 1)"
+          appcast_sha="$(shasum -a 256 "$release_dir/appcast.xml" | cut -d ' ' -f 1)"
+          source_sha="$(git rev-parse HEAD)"
+          version="$(jq -er '.version' package.json)"
+          jq -n \
+            --arg tag "$RELEASE_TAG" --arg sourceSha "$source_sha" --arg workflowSha "$GITHUB_SHA" \
+            --arg buildRunId "$GITHUB_RUN_ID" --arg buildNumber "$RELEASE_BUILD_NUMBER" \
+            --arg version "$version" --arg image "$(basename "$image")" \
+            --arg imageSha256 "$image_sha" --arg appcastSha256 "$appcast_sha" \
+            '{tag: $tag, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, buildNumber: $buildNumber, version: $version, image: $image, imageSha256: $imageSha256, appcastSha256: $appcastSha256}' \
+            > "$release_dir/provenance.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos-release-${{ github.run_id }}
