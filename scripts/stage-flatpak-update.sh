@@ -27,6 +27,14 @@ if [ -e "$output" ] || [ -L "$output" ]; then
   echo 'Output directory must not already exist' >&2
   exit 2
 fi
+python3 - "$previous" "$output" <<'PY'
+from pathlib import Path
+import sys
+
+previous, output = (Path(p).resolve() for p in sys.argv[1:])
+if previous == output or previous in output.parents:
+    raise SystemExit('Output directory must be outside the previous staging directory')
+PY
 if [ "$(cat "$previous/update-url.txt")" != "$url" ]; then
   echo 'Update URL must match the previous release' >&2
   exit 2

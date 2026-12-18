@@ -86,6 +86,10 @@ jobs:
           flatpak build-finish "$RUNNER_TEMP/build"
           flatpak build-export "$RUNNER_TEMP/next-source" "$RUNNER_TEMP/build"
           flatpak build-bundle "$RUNNER_TEMP/next-source" "$RUNNER_TEMP/next.flatpak" dev.onyxia.Devtools.Experiment master
+          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/staged/invalid-update" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback; then
+            echo 'Output inside previous staging directory was accepted' >&2
+            exit 1
+          fi
           if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/invalid-update" dev.onyxia.Devtools.Experiment master http://127.0.0.1:18765/changed "$key" --test-loopback; then
             echo 'Changed update URL was accepted' >&2
             exit 1
