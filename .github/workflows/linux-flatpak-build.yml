@@ -51,7 +51,10 @@ jobs:
           mkdir "$RUNNER_TEMP/flatpak-test-tmp"
           cat > "$RUNNER_TEMP/flatpak-test-app" <<'EOF'
           #!/bin/sh
-          exec flatpak run --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
+          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
+          status=$?
+          echo "Flatpak launcher exited with status $status" >&2
+          exit "$status"
           EOF
           chmod +x "$RUNNER_TEMP/flatpak-test-app"
           FLATPAK_USER_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak" \
