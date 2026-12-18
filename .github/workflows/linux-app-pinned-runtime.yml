@@ -1,0 +1,85 @@
+name: Linux app from pinned runtime experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime_run_id:
+        description: Successful Linux build environment experiment run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Resolve tested runtime
+        id: runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNTIME_RUN_ID: ${{ inputs.runtime_run_id }}
+        run: |
+          case "$RUNTIME_RUN_ID" in *[!0-9]*|'') echo 'Runtime run ID must be numeric' >&2; exit 1;; esac
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUNTIME_RUN_ID" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.status == "completed" and .conclusion == "success" and
+              .path == ".github/workflows/linux-build-environment.yml" and .head_repository.full_name == $repo) | .head_sha')"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.runtime.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: Install Linux build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libvulkan-dev libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev mesa-vulkan-drivers sway
+      - name: Download runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNTIME_RUN_ID: ${{ inputs.runtime_run_id }}
+        run: |
+          gh run download "$RUNTIME_RUN_ID" -n linux-pinned-runtime-experiment -D "$RUNNER_TEMP/runtime-archive"
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/runtime-archive/one-linux-runtime.tar.gz"
+          test -x "$RUNNER_TEMP/one-linux-runtime/one-linux-host"
+      - name: Install One CLI
+        run: |
+          mkdir -p "$RUNNER_TEMP/one-cli"
+          curl -fsSL https://r2.rnxsim.com/one-cli/3.11.0/one-linux-x64 -o "$RUNNER_TEMP/one-cli/one"
+          echo 'a2ac910e405d484a8ff4c0fa07279beeeec6b154fb0c614380a7dbf78d9fc504  '"$RUNNER_TEMP/one-cli/one" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/one-cli/one"
+          test "$("$RUNNER_TEMP/one-cli/one" --version)" = 'one v3.11.0'
+          echo "$RUNNER_TEMP/one-cli" >> "$GITHUB_PATH"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: one check --target linux
+      - run: one build --target linux --runtime "$RUNNER_TEMP/one-linux-runtime"
+      - name: Archive and test app
+        run: |
+          tar -C .one/native -czf "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz" linux
+          mkdir "$RUNNER_TEMP/extracted-app"
+          tar -C "$RUNNER_TEMP/extracted-app" -xzf "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz"
+          test -x "$RUNNER_TEMP/extracted-app/linux/run"
+          test -x "$RUNNER_TEMP/extracted-app/linux/one-linux-host"
+          one test --target linux --app "$RUNNER_TEMP/extracted-app/linux/run"
+      - name: Record app build provenance
+        env:
+          RUNTIME_RUN_ID: ${{ inputs.runtime_run_id }}
+          SOURCE_SHA: ${{ steps.runtime.outputs.sha }}
+        run: |
+          digest="$(sha256sum "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz" | cut -d ' ' -f 1)"
+          jq -n --arg runtimeRunId "$RUNTIME_RUN_ID" --arg sourceSha "$SOURCE_SHA" \
+            --arg workflowSha "$GITHUB_SHA" --arg buildRunId "$GITHUB_RUN_ID" --arg sha256 "$digest" \
+            '{runtimeRunId: $runtimeRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, sha256: $sha256}' \
+            > "$RUNNER_TEMP/linux-app-provenance.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-app-from-source
+          path: |
+            ${{ runner.temp }}/onyxia-devtools-linux-x86_64.tar.gz
+            ${{ runner.temp }}/linux-app-provenance.json
+          if-no-files-found: error
