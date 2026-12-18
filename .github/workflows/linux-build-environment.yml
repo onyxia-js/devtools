@@ -9,6 +9,7 @@ permissions:
 jobs:
   dependencies:
     runs-on: ubuntu-26.04
+    timeout-minutes: 180
     container:
       image: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
     env:
@@ -32,7 +33,7 @@ jobs:
           cert_version="$(apt-cache "${snapshot_opts[@]}" policy ca-certificates | awk '/Candidate:/ { print $2 }')"
           test -n "$cert_version" && test "$cert_version" != '(none)'
           apt-get "${snapshot_opts[@]}" install -y --allow-downgrades --no-install-recommends \
-            build-essential "ca-certificates=$cert_version" clang curl git python3 pkg-config libnode-dev \
+            build-essential "ca-certificates=$cert_version" clang curl git python3 pkg-config libnode-dev unzip xz-utils \
             libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev \
             libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev \
             libgirepository-2.0-dev libwebkitgtk-6.0-dev
@@ -45,3 +46,74 @@ jobs:
           name: linux-build-packages
           path: ${{ runner.temp }}/linux-build-packages.txt
           if-no-files-found: error
+      - name: Check out DevTools
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check out One 3.11.0 source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: onejs/one
+          ref: 06790de371f4fb3179e2934a5266a4c0e886b159
+          path: one-source
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked One source dependencies
+        run: |
+          mv one-source "$RUNNER_TEMP/one-source"
+          cp scripts/locks/one-3.11.0.bun.lock "$RUNNER_TEMP/one-source/source/bun.lock"
+          cd "$RUNNER_TEMP/one-source/source"
+          bun install --frozen-lockfile
+      - name: Prepare pinned Skia source
+        run: |
+          mkdir -p "$HOME/builders"
+          git clone https://skia.googlesource.com/skia.git "$HOME/builders/skia"
+          git -C "$HOME/builders/skia" checkout --detach 79307ca158afabe759aac049760b7538ab4bebfb
+          cd "$HOME/builders/skia"
+          python3 tools/git-sync-deps
+      - name: Build runtime in pinned environment
+        working-directory: ${{ runner.temp }}/one-source/source
+        run: |
+          bun packages/peach-engine/core-abi/closure/prepare-native.ts host
+          bun packages/peach-engine/core-abi/linux/build.ts --out "$RUNNER_TEMP/one-linux-build" --runtime-out "$RUNNER_TEMP/one-linux-runtime"
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/one-linux-runtime.tar.gz" one-linux-runtime
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-pinned-runtime-experiment
+          path: ${{ runner.temp }}/one-linux-runtime.tar.gz
+          if-no-files-found: error
+  test:
+    needs: dependencies
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: Install Linux test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libvulkan-dev libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev mesa-vulkan-drivers sway
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-pinned-runtime-experiment
+          path: ${{ runner.temp }}
+      - name: Install One CLI and extract runtime
+        run: |
+          mkdir -p "$RUNNER_TEMP/one-cli"
+          curl -fsSL https://r2.rnxsim.com/one-cli/3.11.0/one-linux-x64 -o "$RUNNER_TEMP/one-cli/one"
+          echo 'a2ac910e405d484a8ff4c0fa07279beeeec6b154fb0c614380a7dbf78d9fc504  '"$RUNNER_TEMP/one-cli/one" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/one-cli/one"
+          test "$("$RUNNER_TEMP/one-cli/one" --version)" = 'one v3.11.0'
+          echo "$RUNNER_TEMP/one-cli" >> "$GITHUB_PATH"
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/one-linux-runtime.tar.gz"
+          test -x "$RUNNER_TEMP/one-linux-runtime/one-linux-host"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: one check --target linux
+      - run: one build --target linux --runtime "$RUNNER_TEMP/one-linux-runtime"
+      - run: one test --target linux --app .one/native/linux/run
