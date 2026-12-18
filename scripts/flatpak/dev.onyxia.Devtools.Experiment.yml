@@ -1,0 +1,42 @@
+app-id: dev.onyxia.Devtools.Experiment
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: onyxia-devtools
+finish-args:
+  - --share=network
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=xdg-cache/onyxia-devtools:ro
+modules:
+  - name: fast-float
+    buildsystem: cmake-ninja
+    sources:
+      - type: git
+        url: https://github.com/fastfloat/fast_float.git
+        commit: 50a80a73ab2ab256ba1c3bf86923ddd8b4202bc7
+  - name: vte
+    buildsystem: meson
+    config-opts:
+      - -Dgtk3=false
+      - -Dgtk4=true
+      - -Dvapi=false
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/vte/0.84/vte-0.84.1.tar.xz
+        sha256: aca1caa8478aebcdbb1d67897fb3511eb7601debae6810e16a15b6fa25f31ac8
+  - name: onyxia-devtools
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 run /app/lib/onyxia-devtools/run
+      - install -Dm755 one-linux-host /app/lib/onyxia-devtools/one-linux-host
+      - install -Dm755 peach-linux.node /app/lib/onyxia-devtools/peach-linux.node
+      - install -Dm644 app.js /app/lib/onyxia-devtools/app.js
+      - install -Dm755 onyxia-devtools /app/bin/onyxia-devtools
+    sources:
+      - type: dir
+        path: ../../_flatpak-payload/linux
+      - type: script
+        dest-filename: onyxia-devtools
+        commands:
+          - exec /app/lib/onyxia-devtools/run "$@"
