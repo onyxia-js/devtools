@@ -28,7 +28,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang python3 pkg-config libgtk-4-dev libadwaita-1-dev libvulkan-dev mesa-vulkan-drivers sway
+          sudo apt-get install -y clang python3 pkg-config libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev mesa-vulkan-drivers sway
       - name: Prepare pinned Skia source
         run: |
           mkdir -p "$HOME/builders"
