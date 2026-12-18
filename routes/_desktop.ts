@@ -21,7 +21,7 @@ export default defineDesktop({
     copy: { role: 'copy' },
     paste: { role: 'paste' },
     selectAll: { role: 'selectAll' },
-    fullScreen: { role: 'toggleFullScreen', shortcut: 'Ctrl+Mod+F' },
+    fullScreen: { role: 'toggleFullScreen' },
     minimize: { role: 'minimize' },
   },
   menu: [
