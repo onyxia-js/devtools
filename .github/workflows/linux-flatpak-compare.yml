@@ -23,7 +23,7 @@ jobs:
       - name: Install inspection tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak ostree
+          sudo apt-get install -y faketime flatpak ostree
       - name: Download and compare bundles
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,3 +55,19 @@ jobs:
           ostree --repo="$RUNNER_TEMP/repo" diff \
             app/dev.onyxia.Devtools.Experiment/x86_64/first \
             app/dev.onyxia.Devtools.Experiment/x86_64/second
+      - name: Test fixed bundle generation time
+        run: |
+          for label in first second; do
+            repo="$RUNNER_TEMP/$label-repo"
+            ostree --repo="$repo" init --mode=archive
+            flatpak build-import-bundle --ref=app/dev.onyxia.Devtools.Experiment/x86_64/stable \
+              "$repo" "$RUNNER_TEMP/$label/onyxia-devtools-experiment.flatpak"
+            TZ=UTC FAKETIME_DONT_FAKE_MONOTONIC=1 timeout 180 faketime -f '2026-01-01 00:00:00' \
+              flatpak build-bundle "$repo" "$RUNNER_TEMP/$label-fixed.flatpak" dev.onyxia.Devtools.Experiment
+          done
+          sha256sum "$RUNNER_TEMP"/{first,second}-fixed.flatpak
+          if cmp -s "$RUNNER_TEMP/first-fixed.flatpak" "$RUNNER_TEMP/second-fixed.flatpak"; then
+            echo 'Bundles match with a fixed generation time.'
+          else
+            echo 'Bundles still differ with a fixed generation time.'
+          fi
