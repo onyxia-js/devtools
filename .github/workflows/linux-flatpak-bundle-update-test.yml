@@ -1,0 +1,80 @@
+name: Test Flatpak bundle update bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_run_id:
+        description: Successful Linux Flatpak build experiment run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Install tools and runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak gnupg ostree
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install --noninteractive --no-related flathub org.gnome.Platform//51
+      - name: Download tested experimental bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_RUN_ID: ${{ inputs.bundle_run_id }}
+        run: |
+          case "$BUNDLE_RUN_ID" in *[!0-9]*|'') echo 'Run ID must be numeric' >&2; exit 1;; esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUNDLE_RUN_ID" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .status == "completed" and .conclusion == "success" and
+            .path == ".github/workflows/linux-flatpak-build.yml" and .head_repository.full_name == $repo' >/dev/null
+          gh run download "$BUNDLE_RUN_ID" -R "$GITHUB_REPOSITORY" -n linux-flatpak-experiment -D "$RUNNER_TEMP/bundle"
+          expected="$(jq -er .sha256 "$RUNNER_TEMP/bundle/flatpak-provenance.json")"
+          actual="$(sha256sum "$RUNNER_TEMP/bundle/onyxia-devtools-experiment.flatpak" | cut -d ' ' -f 1)"
+          test "$expected" = "$actual"
+      - name: Test bundle installation and signed update over HTTP
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/test-gpg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Flatpak bootstrap test <flatpak-bootstrap@example.invalid>' rsa2048 sign 1d
+          key="$(gpg --batch --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test -n "$key"
+          gpg --batch --export "$key" > "$RUNNER_TEMP/public.gpg"
+          repo="$RUNNER_TEMP/update-repo"
+          ref=app/dev.onyxia.Devtools.Experiment/x86_64/master
+          ostree --repo="$repo" init --mode=archive
+          flatpak build-import-bundle --ref="$ref" "$repo" "$RUNNER_TEMP/bundle/onyxia-devtools-experiment.flatpak"
+          flatpak build-sign --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo" dev.onyxia.Devtools.Experiment master
+          flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo"
+          python3 -m http.server 18765 --bind 127.0.0.1 --directory "$repo" > "$RUNNER_TEMP/http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:18765/summary -o /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18765/summary -o /dev/null
+          flatpak build-bundle --repo-url=http://127.0.0.1:18765 --gpg-keys="$RUNNER_TEMP/public.gpg" \
+            "$repo" "$RUNNER_TEMP/with-updates.flatpak" dev.onyxia.Devtools.Experiment master
+          flatpak --user install --noninteractive --bundle "$RUNNER_TEMP/with-updates.flatpak"
+          remote="$(flatpak --user info --show-origin dev.onyxia.Devtools.Experiment)"
+          test "$(ostree --repo="$HOME/.local/share/flatpak/repo" remote show-url "$remote")" = http://127.0.0.1:18765
+          test "$(ostree --repo="$HOME/.local/share/flatpak/repo" config get "remote.$remote.gpg-verify")" = true
+          before="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
+          installed="$(flatpak --user info --show-location dev.onyxia.Devtools.Experiment)"
+          mkdir "$RUNNER_TEMP/build"
+          cp -a "$installed/files" "$RUNNER_TEMP/build/files"
+          cp "$installed/metadata" "$RUNNER_TEMP/build/metadata"
+          mkdir -p "$RUNNER_TEMP/build/files/share/onyxia-devtools"
+          printf '%s\n' signed-network-update > "$RUNNER_TEMP/build/files/share/onyxia-devtools/update-probe"
+          flatpak build-finish "$RUNNER_TEMP/build"
+          flatpak build-export --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo" "$RUNNER_TEMP/build"
+          flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo"
+          flatpak --user update --noninteractive dev.onyxia.Devtools.Experiment
+          after="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
+          test "$before" != "$after"
+          test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-network-update
