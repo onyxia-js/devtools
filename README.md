@@ -2,6 +2,8 @@
 
 The macOS viewer, web preview, and Bun package for inspecting One apps. The desktop app uses the public `@onyxia-js/devtools/ui/macos` entry point.
 
+Desktop distribution preparation and release prerequisites are described in [desktop distribution](https://github.com/onyxia-js/devtools/blob/main/docs/desktop-distribution.md).
+
 ## Use the package
 
 Migrate imports from `onyxia/devtools` to `@onyxia-js/devtools`, keeping each suffix. Build a local package with `bun install --frozen-lockfile` and `bun pm pack`. Install the resulting tarball in the consuming app alongside One and Onyxia.
