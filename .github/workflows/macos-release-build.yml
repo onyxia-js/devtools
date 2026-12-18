@@ -37,6 +37,8 @@ jobs:
           ref: refs/tags/${{ inputs.release_tag }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
       - name: Install One CLI
         run: |
           mkdir -p "$RUNNER_TEMP/one-cli"
