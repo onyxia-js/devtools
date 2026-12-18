@@ -20,6 +20,7 @@ jobs:
       RELEASE_BUILD_NUMBER: ${{ github.run_number }}
       ONE_UPDATE_FEED: ${{ vars.MACOS_UPDATE_FEED }}
       MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      MACOS_BUNDLE_ID: ${{ vars.MACOS_BUNDLE_ID }}
       ONE_SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
       APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
       APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -100,9 +101,9 @@ jobs:
           jq -n \
             --arg tag "$RELEASE_TAG" --arg sourceSha "$source_sha" --arg workflowSha "$GITHUB_SHA" \
             --arg buildRunId "$GITHUB_RUN_ID" --arg buildNumber "$RELEASE_BUILD_NUMBER" \
-            --arg version "$version" --arg image "$(basename "$image")" \
+            --arg version "$version" --arg bundleId "$MACOS_BUNDLE_ID" --arg image "$(basename "$image")" \
             --arg imageSha256 "$image_sha" --arg appcastSha256 "$appcast_sha" \
-            '{tag: $tag, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, buildNumber: $buildNumber, version: $version, image: $image, imageSha256: $imageSha256, appcastSha256: $appcastSha256}' \
+            '{tag: $tag, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, buildNumber: $buildNumber, version: $version, bundleId: $bundleId, image: $image, imageSha256: $imageSha256, appcastSha256: $appcastSha256}' \
             > "$release_dir/provenance.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -24,6 +24,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ inputs.release_tag }}
       BUILD_RUN_ID: ${{ inputs.build_run_id }}
+      MACOS_BUNDLE_ID: ${{ vars.MACOS_BUNDLE_ID }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -53,7 +54,7 @@ jobs:
           WORKFLOW_SHA: ${{ steps.release.outputs.workflow_sha }}
         run: |
           gh run download "$BUILD_RUN_ID" -n "macos-release-$BUILD_RUN_ID" -D "$RUNNER_TEMP/mac-release"
-          result="$(bun scripts/verify-macos-artifact.ts "$RUNNER_TEMP/mac-release" "$RELEASE_TAG" "$SOURCE_SHA" "$WORKFLOW_SHA" "$BUILD_RUN_ID")"
+          result="$(bun scripts/verify-macos-artifact.ts "$RUNNER_TEMP/mac-release" "$RELEASE_TAG" "$SOURCE_SHA" "$WORKFLOW_SHA" "$BUILD_RUN_ID" "$MACOS_BUNDLE_ID")"
           image="$(printf '%s' "$result" | jq -er '.image')"
           echo "image=$image" >> "$GITHUB_OUTPUT"
       - name: Attach assets to GitHub release

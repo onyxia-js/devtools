@@ -30,6 +30,8 @@ test('macOS release validates inputs before invoking One with the mapped version
     await writeFile(join(root, 'sparkle.key'), '')
     await writeFile(join(bin, 'one'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$TEST_ARGS"\n')
     await chmod(join(bin, 'one'), 0o755)
+    await writeFile(join(bin, 'plutil'), '#!/bin/sh\nprintf "%s\\n" "$TEST_BUNDLE_ID"\n')
+    await chmod(join(bin, 'plutil'), 0o755)
 
     const env = {
       ...process.env,
@@ -39,6 +41,8 @@ test('macOS release validates inputs before invoking One with the mapped version
       RELEASE_BUILD_NUMBER: '42',
       ONE_UPDATE_FEED: 'https://example.test/updates/appcast.xml',
       MACOS_SIGNING_IDENTITY: 'test-identity',
+      MACOS_BUNDLE_ID: 'dev.onyxia.Devtools.Candidate',
+      TEST_BUNDLE_ID: 'dev.onyxia.Devtools.Candidate',
       ONE_SPARKLE_DIR: sparkle,
       ONE_SPARKLE_PUBLIC_KEY: 'test-public-key',
       ONE_SPARKLE_PRIVATE_KEY_FILE: join(root, 'sparkle.key'),
@@ -77,6 +81,21 @@ test('macOS release validates inputs before invoking One with the mapped version
 
     expect(await invalid.exited).not.toBe(0)
     expect(await Bun.file(output).exists()).toBe(false)
+
+    const invalidId = run({ MACOS_BUNDLE_ID: 'invalid id' })
+
+    expect(await invalidId.exited).not.toBe(0)
+    expect(await Bun.file(output).exists()).toBe(false)
+
+    const missingId = run({ MACOS_BUNDLE_ID: '' })
+
+    expect(await missingId.exited).not.toBe(0)
+    expect(await Bun.file(output).exists()).toBe(false)
+
+    const wrongId = run({ TEST_BUNDLE_ID: 'dev.onyxia.Devtools.Other' })
+
+    expect(await wrongId.exited).not.toBe(0)
+    await rm(output)
     await rm(join(sparkle, 'Sparkle.framework/Versions/Current/Autoupdate'))
 
     const incomplete = run()

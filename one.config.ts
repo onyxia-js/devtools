@@ -13,5 +13,8 @@ export default {
     name: 'Onyxia DevTools',
     icon: './assets/icon.png',
   },
+  ...(process.env.MACOS_BUNDLE_ID
+    ? { native: { app: { ios: { bundleId: process.env.MACOS_BUNDLE_ID } } } }
+    : {}),
   web: { defaultRenderMode: 'ssg' },
 }

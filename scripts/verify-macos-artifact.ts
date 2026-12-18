@@ -16,7 +16,7 @@ async function sha256(path: string) {
 
 export async function verifyMacArtifact(
   directory: string,
-  expected: { tag: string; sourceSha: string; workflowSha: string; runId: string },
+  expected: { tag: string; sourceSha: string; workflowSha: string; runId: string; bundleId: string },
 ) {
   const record: unknown = JSON.parse(await readFile(join(directory, 'provenance.json'), 'utf8'))
 
@@ -32,6 +32,7 @@ export async function verifyMacArtifact(
     buildRunId,
     buildNumber,
     version,
+    bundleId,
     image,
     imageSha256,
     appcastSha256,
@@ -44,6 +45,9 @@ export async function verifyMacArtifact(
     typeof buildRunId !== 'string' ||
     typeof buildNumber !== 'string' ||
     typeof version !== 'string' ||
+    typeof bundleId !== 'string' ||
+    bundleId.length > 255 ||
+    !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundleId) ||
     typeof image !== 'string' ||
     typeof imageSha256 !== 'string' ||
     typeof appcastSha256 !== 'string' ||
@@ -63,7 +67,8 @@ export async function verifyMacArtifact(
     tag !== expected.tag ||
     sourceSha !== expected.sourceSha ||
     workflowSha !== expected.workflowSha ||
-    buildRunId !== expected.runId
+    buildRunId !== expected.runId ||
+    bundleId !== expected.bundleId
   ) {
     throw new Error('Artifact does not match the release tag, commits, or build run')
   }
@@ -89,13 +94,13 @@ export async function verifyMacArtifact(
 }
 
 if (import.meta.main) {
-  const [directory, tag, sourceSha, workflowSha, runId] = process.argv.slice(2)
+  const [directory, tag, sourceSha, workflowSha, runId, bundleId] = process.argv.slice(2)
 
-  if (!directory || !tag || !sourceSha || !workflowSha || !runId) {
-    throw new Error('Expected directory, tag, source commit, workflow commit, and run ID')
+  if (!directory || !tag || !sourceSha || !workflowSha || !runId || !bundleId) {
+    throw new Error('Expected directory, tag, source commit, workflow commit, run ID, and bundle ID')
   }
 
   console.log(
-    JSON.stringify(await verifyMacArtifact(directory, { tag, sourceSha, workflowSha, runId })),
+    JSON.stringify(await verifyMacArtifact(directory, { tag, sourceSha, workflowSha, runId, bundleId })),
   )
 }

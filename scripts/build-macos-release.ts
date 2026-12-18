@@ -2,12 +2,13 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { desktopReleaseVersion } from './desktop-release-version.ts'
 
-const { RELEASE_TAG, RELEASE_BUILD_NUMBER, ONE_UPDATE_FEED, MACOS_SIGNING_IDENTITY } = process.env
+const { RELEASE_TAG, RELEASE_BUILD_NUMBER, ONE_UPDATE_FEED, MACOS_SIGNING_IDENTITY, MACOS_BUNDLE_ID } = process.env
 const required = [
   'RELEASE_TAG',
   'RELEASE_BUILD_NUMBER',
   'ONE_UPDATE_FEED',
   'MACOS_SIGNING_IDENTITY',
+  'MACOS_BUNDLE_ID',
   'ONE_SPARKLE_DIR',
   'ONE_SPARKLE_PUBLIC_KEY',
   'ONE_SPARKLE_PRIVATE_KEY_FILE',
@@ -20,6 +21,10 @@ for (const name of required) {
   if (!process.env[name]) {
     throw new Error(`Missing ${name}`)
   }
+}
+
+if (MACOS_BUNDLE_ID!.length > 255 || !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(MACOS_BUNDLE_ID!)) {
+  throw new Error('MACOS_BUNDLE_ID must be a valid reverse-DNS bundle identifier')
 }
 
 const feed = new URL(ONE_UPDATE_FEED!)
@@ -79,4 +84,13 @@ const code = await command.exited
 
 if (code !== 0) {
   throw new Error(`macOS release build failed with exit code ${code}`)
+}
+
+const info = Bun.spawn(
+  ['plutil', '-extract', 'CFBundleIdentifier', 'raw', '-o', '-', '.one/native/macos/Onyxia DevTools.app/Contents/Info.plist'],
+  { stdout: 'pipe', stderr: 'inherit', stdin: 'ignore' },
+)
+const bundleId = (await new Response(info.stdout).text()).trim()
+if ((await info.exited) !== 0 || bundleId !== MACOS_BUNDLE_ID) {
+  throw new Error('Built macOS app does not have the configured bundle identifier')
 }

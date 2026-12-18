@@ -17,6 +17,7 @@ Before running the workflow, configure these repository Actions variables:
 | Variable | Value |
 | --- | --- |
 | `MACOS_UPDATE_FEED` | Stable HTTPS URL ending in `/appcast.xml`. |
+| `MACOS_BUNDLE_ID` | Chosen stable reverse-DNS bundle identifier. |
 | `SPARKLE_PUBLIC_KEY` | Base64 Ed25519 public key corresponding to the Sparkle private key. |
 
 Configure these repository Actions secrets through GitHub's secret interface. Never commit or paste private key values into workflow files, logs, issues, or reports.
@@ -31,11 +32,11 @@ Configure these repository Actions secrets through GitHub's secret interface. Ne
 | `APPLE_API_ISSUER` | App Store Connect issuer ID. |
 | `SPARKLE_PRIVATE_KEY_BASE64` | Base64-encoded file containing the Sparkle Ed25519 private key. |
 
-The workflow imports the certificate into a temporary runner keychain, checks the Sparkle download digest, and asks One to sign, notarize, staple, and generate an appcast. It saves the output as an Actions artifact, including a provenance file with the tag, source and workflow commits, version, build number, and SHA-256 hashes of the DMG and appcast. This is not a publication step.
+The workflow imports the certificate into a temporary runner keychain, checks the Sparkle download digest, and asks One to sign, notarize, staple, and generate an appcast. It checks that the built app has the configured bundle identifier and records that identifier in provenance. An ad hoc local build using a temporary candidate ID produced an app with that ID; signing and notarization remain untested. The workflow saves the output as an Actions artifact, including the tag, source and workflow commits, version, build number, and SHA-256 hashes of the DMG and appcast. This is not a publication step.
 
 `Attach macOS release assets` takes an existing published GitHub release tag and a successful `Prepare macOS release` run ID. It checks the run's workflow and repository, matches the recorded tag and commits to the release and run, and verifies the DMG and appcast checksums before attaching them and the provenance file. It refuses to replace existing assets. The attached appcast is a release snapshot; the stable update-feed host still needs the appcast and its referenced DMG.
 
-The update host must serve `appcast.xml` at the configured feed URL and each generated DMG at the URL in that feed. Choose durable hosting and separate beta/stable feeds before distributing the first app; an app's embedded feed URL determines where it checks for updates. Verify a downloaded, notarized build and a subsequent update on a clean Mac before considering the process ready. The current automatically generated bundle identifier also needs a deliberate distribution identity.
+The update host must serve `appcast.xml` at the configured feed URL and each generated DMG at the URL in that feed. Choose durable hosting, a stable bundle identifier, and separate beta/stable feeds before distributing the first app; an app's embedded feed URL determines where it checks for updates. Verify a downloaded, notarized build and a subsequent update on a clean Mac before considering the process ready.
 
 ## Linux distribution
 

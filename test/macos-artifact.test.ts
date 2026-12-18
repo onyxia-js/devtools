@@ -12,6 +12,7 @@ test('macOS release artifact must match its tag, source, run and checksums', asy
     sourceSha: 'a'.repeat(40),
     workflowSha: 'b'.repeat(40),
     runId: '123',
+    bundleId: 'dev.onyxia.Devtools.Candidate',
   }
 
   const image = 'Onyxia DevTools-0.1.0-17.dmg'
@@ -40,6 +41,9 @@ test('macOS release artifact must match its tag, source, run and checksums', asy
     ).rejects.toThrow()
 
     await expect(verifyMacArtifact(directory, { ...expected, runId: '124' })).rejects.toThrow()
+    await expect(
+      verifyMacArtifact(directory, { ...expected, bundleId: 'dev.onyxia.Devtools.Other' }),
+    ).rejects.toThrow()
     await writeFile(join(directory, 'appcast.xml'), 'changed')
     await expect(verifyMacArtifact(directory, expected)).rejects.toThrow('checksum')
     await writeFile(join(directory, 'appcast.xml'), 'feed')
