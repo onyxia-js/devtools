@@ -27,7 +27,7 @@ test(
   async () => {
     const app = await open('/')
 
-    await expect(app.getByText('Start the sandbox with bun run sandbox.')).toExist()
+    expect((await app.getByText('Start the sandbox with bun run sandbox.').count()) > 0).toEqual(true)
     await expect(app.getByRole('button', { name: 'Keep on top' })).toHaveCount(0)
   },
   { targets: ['linux'] },
@@ -118,7 +118,7 @@ test(
         await Bun.sleep(100)
       }
 
-      await expect(app.getByText('Relay Test')).toExist()
+      expect((await app.getByText('Relay Test').count()) > 0).toEqual(true)
       await expect(app.getByRole('radio', { name: 'Tweaks' })).toExist()
       await app.getByRole('radio', { name: 'Actions' }).tap()
       await app.getByRole('button', { name: 'Run Test action, Run' }).tap()
