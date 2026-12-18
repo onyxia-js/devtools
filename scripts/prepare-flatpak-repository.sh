@@ -59,6 +59,7 @@ if [ -e "$output" ] || [ -L "$output" ]; then
 fi
 : "${GNUPGHOME:?GNUPGHOME must point to the signing keyring}"
 mkdir -m 700 "$output"
+printf '%s\n' "$update_url" > "$output/update-url.txt"
 repo="$output/repo"
 ostree --repo="$repo" init --mode=archive
 flatpak build-import-bundle "$repo" "$bundle"

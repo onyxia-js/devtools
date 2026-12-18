@@ -59,19 +59,22 @@ jobs:
             echo 'Mismatched bundle reference was accepted' >&2
             exit 1
           fi
-          scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment master http://127.0.0.1:18765 "$key" --test-loopback
-          repo="$RUNNER_TEMP/staged/repo"
-          python3 -m http.server 18765 --bind 127.0.0.1 --directory "$repo" > "$RUNNER_TEMP/http.log" 2>&1 &
+          url=http://127.0.0.1:18765/repo
+          scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback
+          mkdir "$RUNNER_TEMP/host"
+          cp -a "$RUNNER_TEMP/staged/repo" "$RUNNER_TEMP/host/repo"
+          repo="$RUNNER_TEMP/host/repo"
+          python3 -m http.server 18765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/host" > "$RUNNER_TEMP/http.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:18765/summary -o /dev/null; then break; fi
+            if curl -fsS "$url/summary" -o /dev/null; then break; fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:18765/summary -o /dev/null
+          curl -fsS "$url/summary" -o /dev/null
           flatpak --user install --noninteractive --bundle "$RUNNER_TEMP/staged/app.flatpak"
           remote="$(flatpak --user info --show-origin dev.onyxia.Devtools.Experiment)"
-          test "$(ostree --repo="$HOME/.local/share/flatpak/repo" remote show-url "$remote")" = http://127.0.0.1:18765
+          test "$(ostree --repo="$HOME/.local/share/flatpak/repo" remote show-url "$remote")" = "$url"
           test "$(ostree --repo="$HOME/.local/share/flatpak/repo" config get "remote \"$remote\".gpg-verify")" = true
           before="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
           installed="$(flatpak --user info --show-location dev.onyxia.Devtools.Experiment)"
@@ -81,8 +84,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/build/files/share/onyxia-devtools"
           printf '%s\n' signed-network-update > "$RUNNER_TEMP/build/files/share/onyxia-devtools/update-probe"
           flatpak build-finish "$RUNNER_TEMP/build"
-          flatpak build-export --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo" "$RUNNER_TEMP/build"
-          flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo"
+          flatpak build-export "$RUNNER_TEMP/next-source" "$RUNNER_TEMP/build"
+          flatpak build-bundle "$RUNNER_TEMP/next-source" "$RUNNER_TEMP/next.flatpak" dev.onyxia.Devtools.Experiment master
+          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/invalid-update" dev.onyxia.Devtools.Experiment master http://127.0.0.1:18765/changed "$key" --test-loopback; then
+            echo 'Changed update URL was accepted' >&2
+            exit 1
+          fi
+          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/invalid-update" dev.onyxia.Devtools.Experiment master "$url" 0000000000000000000000000000000000000000 --test-loopback; then
+            echo 'Changed signing key was accepted' >&2
+            exit 1
+          fi
+          scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/next-staged" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback
+          ref=app/dev.onyxia.Devtools.Experiment/x86_64/master
+          test "$(ostree --repo="$RUNNER_TEMP/staged/repo" rev-parse "$ref")" = "$before"
+          ostree --repo="$RUNNER_TEMP/next-staged/repo" show "$before" >/dev/null
+          mv "$repo" "$RUNNER_TEMP/host/previous-repo"
+          cp -a "$RUNNER_TEMP/next-staged/repo" "$repo"
           flatpak --user update --noninteractive dev.onyxia.Devtools.Experiment
           after="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
           test "$before" != "$after"
