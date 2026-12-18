@@ -30,7 +30,10 @@ jobs:
         run: |
           missing=0
           for binary in one-linux-host peach-linux.node; do
-            flatpak run --filesystem="$RUNNER_TEMP/app:ro" --command=ldd org.gnome.Platform//51 "$RUNNER_TEMP/app/linux/$binary" | tee "$RUNNER_TEMP/$binary.libraries"
+            echo "Checking $binary"
+            if ! flatpak run --filesystem="$RUNNER_TEMP/app:ro" --command=ldd org.gnome.Platform//51 "$RUNNER_TEMP/app/linux/$binary" | tee "$RUNNER_TEMP/$binary.libraries"; then
+              missing=1
+            fi
             if grep -F 'not found' "$RUNNER_TEMP/$binary.libraries"; then
               missing=1
             fi
