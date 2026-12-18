@@ -13,8 +13,10 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  resolve:
     runs-on: ubuntu-26.04
+    outputs:
+      sha: ${{ steps.runtime.outputs.sha }}
     steps:
       - name: Resolve tested runtime
         id: runtime
@@ -27,33 +29,66 @@ jobs:
             select(.status == "completed" and .conclusion == "success" and
               .path == ".github/workflows/linux-build-environment.yml" and .head_repository.full_name == $repo) | .head_sha')"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+  build:
+    needs: resolve
+    runs-on: ubuntu-26.04
+    container:
+      image: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      UBUNTU_SNAPSHOT: 20261217T000000Z
+    steps:
+      - name: Install build dependencies from snapshot
+        shell: bash
+        run: |
+          apt-get update
+          (cd "$RUNNER_TEMP" && apt-get download ca-certificates)
+          dpkg-deb --extract "$RUNNER_TEMP"/ca-certificates_*.deb "$RUNNER_TEMP/bootstrap-ca"
+          cat "$RUNNER_TEMP"/bootstrap-ca/usr/share/ca-certificates/mozilla/*.crt > "$RUNNER_TEMP/bootstrap-ca.pem"
+          for suite in resolute resolute-updates resolute-security resolute-backports; do
+            printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://snapshot.ubuntu.com/ubuntu/%s %s main universe multiverse restricted\n' "$UBUNTU_SNAPSHOT" "$suite"
+          done > "$RUNNER_TEMP/snapshot.list"
+          mkdir -p "$RUNNER_TEMP/snapshot-lists/partial"
+          snapshot_opts=(-o "Dir::Etc::sourcelist=$RUNNER_TEMP/snapshot.list" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$RUNNER_TEMP/snapshot-lists" -o "Acquire::https::CaInfo=$RUNNER_TEMP/bootstrap-ca.pem")
+          apt-get "${snapshot_opts[@]}" -o APT::Update::Error-Mode=any update
+          cert_version="$(apt-cache "${snapshot_opts[@]}" policy ca-certificates | awk '/Candidate:/ { print $2 }')"
+          test -n "$cert_version" && test "$cert_version" != '(none)'
+          apt-get "${snapshot_opts[@]}" install -y --allow-downgrades --no-install-recommends \
+            "ca-certificates=$cert_version" curl git python3 xz-utils unzip \
+            libgtk-4-dev libadwaita-1-dev libvulkan-dev libgstreamer-plugins-base1.0-dev \
+            libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev
+          dpkg-query -W -f='${binary:Package} ${Version}\n' | LC_ALL=C sort > "$RUNNER_TEMP/linux-app-packages.txt"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ steps.runtime.outputs.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
-      - name: Install Linux build and test dependencies
+      - name: Install pinned Node.js and One CLI
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libvulkan-dev libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev mesa-vulkan-drivers sway
-      - name: Download runtime
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUNTIME_RUN_ID: ${{ inputs.runtime_run_id }}
-        run: |
-          gh run download "$RUNTIME_RUN_ID" -n linux-pinned-runtime-experiment -D "$RUNNER_TEMP/runtime-archive"
-          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/runtime-archive/one-linux-runtime.tar.gz"
-          test -x "$RUNNER_TEMP/one-linux-runtime/one-linux-host"
-      - name: Install One CLI
-        run: |
+          curl -fsSL https://nodejs.org/dist/v24.12.0/node-v24.12.0-linux-x64.tar.xz -o "$RUNNER_TEMP/node.tar.xz"
+          echo 'bdebee276e58d0ef5448f3d5ac12c67daa963dd5e0a9bb621a53d1cefbc852fd  '"$RUNNER_TEMP/node.tar.xz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/node"
+          tar -C "$RUNNER_TEMP/node" --strip-components=1 -xJf "$RUNNER_TEMP/node.tar.xz"
+          test "$("$RUNNER_TEMP/node/bin/node" --version)" = 'v24.12.0'
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
           mkdir -p "$RUNNER_TEMP/one-cli"
           curl -fsSL https://r2.rnxsim.com/one-cli/3.11.0/one-linux-x64 -o "$RUNNER_TEMP/one-cli/one"
           echo 'a2ac910e405d484a8ff4c0fa07279beeeec6b154fb0c614380a7dbf78d9fc504  '"$RUNNER_TEMP/one-cli/one" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/one-cli/one"
           test "$("$RUNNER_TEMP/one-cli/one" --version)" = 'one v3.11.0'
           echo "$RUNNER_TEMP/one-cli" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-pinned-runtime-experiment
+          path: ${{ runner.temp }}/runtime-archive
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.runtime_run_id }}
+      - name: Extract tested runtime
+        run: |
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/runtime-archive/one-linux-runtime.tar.gz"
+          test -x "$RUNNER_TEMP/one-linux-runtime/one-linux-host"
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: one check --target linux
@@ -76,28 +111,67 @@ jobs:
           path.write_bytes(cleaned)
           print(f'Removed {count} generated debug ID comments')
           PY
-      - name: Archive and test app
+      - name: Archive app deterministically
         run: |
-          tar -C .one/native -czf "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz" linux
+          source_epoch="$(git show -s --format=%ct HEAD)"
+          tar --sort=name --mtime="@$source_epoch" --owner=0 --group=0 --numeric-owner \
+            -C .one/native -cf - linux | gzip -n > "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-app-untested
+          path: |
+            ${{ runner.temp }}/onyxia-devtools-linux-x86_64.tar.gz
+            ${{ runner.temp }}/linux-app-packages.txt
+          if-no-files-found: error
+  test:
+    needs: [resolve, build]
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: Install Linux test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libvulkan-dev libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev mesa-vulkan-drivers sway
+          mkdir -p "$RUNNER_TEMP/one-cli"
+          curl -fsSL https://r2.rnxsim.com/one-cli/3.11.0/one-linux-x64 -o "$RUNNER_TEMP/one-cli/one"
+          echo 'a2ac910e405d484a8ff4c0fa07279beeeec6b154fb0c614380a7dbf78d9fc504  '"$RUNNER_TEMP/one-cli/one" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/one-cli/one"
+          test "$("$RUNNER_TEMP/one-cli/one" --version)" = 'one v3.11.0'
+          echo "$RUNNER_TEMP/one-cli" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-app-untested
+          path: ${{ runner.temp }}/app-artifact
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Test extracted app
+        run: |
           mkdir "$RUNNER_TEMP/extracted-app"
-          tar -C "$RUNNER_TEMP/extracted-app" -xzf "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz"
+          tar -C "$RUNNER_TEMP/extracted-app" -xzf "$RUNNER_TEMP/app-artifact/onyxia-devtools-linux-x86_64.tar.gz"
           test -x "$RUNNER_TEMP/extracted-app/linux/run"
           test -x "$RUNNER_TEMP/extracted-app/linux/one-linux-host"
           one test --target linux --app "$RUNNER_TEMP/extracted-app/linux/run"
       - name: Record app build provenance
         env:
           RUNTIME_RUN_ID: ${{ inputs.runtime_run_id }}
-          SOURCE_SHA: ${{ steps.runtime.outputs.sha }}
+          SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
         run: |
-          digest="$(sha256sum "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz" | cut -d ' ' -f 1)"
+          digest="$(sha256sum "$RUNNER_TEMP/app-artifact/onyxia-devtools-linux-x86_64.tar.gz" | cut -d ' ' -f 1)"
           jq -n --arg runtimeRunId "$RUNTIME_RUN_ID" --arg sourceSha "$SOURCE_SHA" \
             --arg workflowSha "$GITHUB_SHA" --arg buildRunId "$GITHUB_RUN_ID" --arg sha256 "$digest" \
             '{runtimeRunId: $runtimeRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, sha256: $sha256}' \
-            > "$RUNNER_TEMP/linux-app-provenance.json"
+            > "$RUNNER_TEMP/app-artifact/linux-app-provenance.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-app-from-source
           path: |
-            ${{ runner.temp }}/onyxia-devtools-linux-x86_64.tar.gz
-            ${{ runner.temp }}/linux-app-provenance.json
+            ${{ runner.temp }}/app-artifact/onyxia-devtools-linux-x86_64.tar.gz
+            ${{ runner.temp }}/app-artifact/linux-app-provenance.json
+            ${{ runner.temp }}/app-artifact/linux-app-packages.txt
           if-no-files-found: error
