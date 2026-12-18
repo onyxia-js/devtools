@@ -55,11 +55,37 @@ jobs:
               throw new Error("Release tag does not match the @onyxia-js/devtools package version");
             }
           '
-      - run: bun install --frozen-lockfile
-      - run: bun run build
+      - name: Check existing npm publication
+        id: publication
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          npm view @onyxia-js/devtools versions --json > "$RUNNER_TEMP/npm-versions.json"
+          exists="$(VERSION="$version" node -e '
+            const value = require(process.argv[1]);
+            const versions = Array.isArray(value) ? value : [value];
+            if (!versions.length || versions.some((item) => typeof item !== "string")) process.exit(1);
+            process.stdout.write(String(versions.includes(process.env.VERSION)));
+          ' "$RUNNER_TEMP/npm-versions.json")"
+          if [ "$exists" = true ]; then
+            npm view "@onyxia-js/devtools@$version" gitHead --json > "$RUNNER_TEMP/npm-git-head.json"
+            published_head="$(node -e 'const value = require(process.argv[1]); if (typeof value !== "string" || !/^[a-f0-9]{40}$/.test(value)) process.exit(1); process.stdout.write(value)' "$RUNNER_TEMP/npm-git-head.json")"
+            if [ "$published_head" != "$(git rev-parse HEAD)" ]; then
+              echo 'The published npm version records a different source commit.' >&2
+              exit 1
+            fi
+            echo 'This version is already published from the release commit.'
+            echo 'already_published=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'already_published=false' >> "$GITHUB_OUTPUT"
+          fi
+      - if: ${{ steps.publication.outputs.already_published != 'true' }}
+        run: bun install --frozen-lockfile
+      - if: ${{ steps.publication.outputs.already_published != 'true' }}
+        run: bun run build
       - name: Supply repository metadata for older releases
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && steps.publication.outputs.already_published != 'true' }}
         run: npm pkg set repository.type=git "repository.url=git+${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-      - run: npm publish --ignore-scripts --access public --tag "$NPM_DIST_TAG"
+      - if: ${{ steps.publication.outputs.already_published != 'true' }}
+        run: npm publish --ignore-scripts --access public --tag "$NPM_DIST_TAG"
         env:
           NPM_DIST_TAG: ${{ steps.manual-release.outputs.dist_tag || (github.event.release.prerelease && 'beta' || 'latest') }}
