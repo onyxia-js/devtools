@@ -147,9 +147,11 @@ jobs:
             exit 1
           fi
           flatpak build-update-repo "$RUNNER_TEMP/flatpak-repo"
+          flatpak --user remote-add --no-gpg-verify onyxia-inspection "$RUNNER_TEMP/flatpak-repo"
+          test "$(flatpak --user remote-info --show-commit onyxia-inspection dev.onyxia.Devtools.Experiment)" = "$unsigned_commit"
           # A skipped remote can still yield exit status zero; inspect the installed commit and error.
           flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment > "$RUNNER_TEMP/unsigned-update.log" 2>&1 || true
           cat "$RUNNER_TEMP/unsigned-update.log"
           test "$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)" = "$signed_commit"
-          grep -Ei 'gpg|signature|signed' "$RUNNER_TEMP/unsigned-update.log"
+          grep -Ei 'gpg|signature|verification|not signed' "$RUNNER_TEMP/unsigned-update.log"
           test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-update
