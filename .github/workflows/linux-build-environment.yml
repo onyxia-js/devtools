@@ -74,6 +74,7 @@ jobs:
       - name: Install locked One source dependencies
         run: |
           mv one-source "$RUNNER_TEMP/one-source"
+          patch --directory="$RUNNER_TEMP/one-source" -p1 < scripts/locks/one-linux-link-order.patch
           cp scripts/locks/one-3.11.0.bun.lock "$RUNNER_TEMP/one-source/source/bun.lock"
           cd "$RUNNER_TEMP/one-source/source"
           bun install --frozen-lockfile

@@ -1,0 +1,15 @@
+--- a/source/packages/peach-engine/core-abi/linux/link.ts
++++ b/source/packages/peach-engine/core-abi/linux/link.ts
+@@ -92,10 +92,12 @@
+         /^lib.*\.a$/.test(name) &&
+         !/allocator|raw_ptr|skottie|sksg|skresources|skparagraph/.test(name),
+     )
++    .sort()
+     .map((file) => join(libraries, file))
+   const pathops = join(libraries, 'obj/src/pathops')
+   const objects = readdirSync(pathops)
+     .filter((file) => file.endsWith('.o'))
++    .sort()
+     .map((file) => join(pathops, file))
+   const checks = [
+     ...cppChecks(Boolean(sanitize), compiler.includes('clang') ? 'clang' : 'gcc'),
