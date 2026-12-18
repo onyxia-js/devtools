@@ -30,7 +30,7 @@ jobs:
               (.path == ".github/workflows/linux-runtime-source.yml" or .path == ".github/workflows/linux-app-pinned-runtime.yml") and
               .head_repository.full_name == $repo) | .head_sha' <<< "$run_info")"
           source_path="$(jq -er .path <<< "$run_info")"
-          gh run download "$SOURCE_RUN_ID" -n linux-app-from-source -D "$RUNNER_TEMP/archive"
+          gh run download "$SOURCE_RUN_ID" -R "$GITHUB_REPOSITORY" -n linux-app-from-source -D "$RUNNER_TEMP/archive"
           source_sha="$run_sha"
           if [ "$source_path" = '.github/workflows/linux-app-pinned-runtime.yml' ]; then
             provenance="$RUNNER_TEMP/archive/linux-app-provenance.json"
