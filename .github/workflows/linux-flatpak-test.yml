@@ -1,0 +1,48 @@
+name: Linux Flatpak test experiment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak sway mesa-vulkan-drivers
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install --noninteractive -y flathub org.gnome.Platform//51
+          curl -fsSL https://onestack.dev/install.sh -o "$RUNNER_TEMP/install-one.sh"
+          ONE_VERSION=3.11.0 ONE_NO_MODIFY_PATH=1 sh "$RUNNER_TEMP/install-one.sh"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install experimental package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50240735417 -n linux-flatpak-experiment -D "$RUNNER_TEMP/flatpak"
+          flatpak --user install --noninteractive -y --bundle "$RUNNER_TEMP/flatpak/onyxia-devtools-experiment.flatpak"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Test live viewer in Flatpak
+        run: |
+          mkdir "$RUNNER_TEMP/flatpak-test-tmp"
+          cat > "$RUNNER_TEMP/flatpak-test-app" <<'EOF'
+          #!/bin/sh
+          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
+          status=$?
+          echo "Flatpak launcher exited with status $status" >&2
+          exit "$status"
+          EOF
+          chmod +x "$RUNNER_TEMP/flatpak-test-app"
+          FLATPAK_USER_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak" \
+            TMPDIR="$RUNNER_TEMP/flatpak-test-tmp" one test --target linux --app "$RUNNER_TEMP/flatpak-test-app"
