@@ -32,7 +32,7 @@ jobs:
           pkg-config --exists 'gtk4 >= 4.12' pangocairo 'libadwaita-1 >= 1.4' wayland-client fontconfig gstreamer-app-1.0 vte-2.91-gtk4 libsecret-1 girepository-2.0 webkitgtk-6.0
           test -f /usr/include/node/node_api.h
           read -r -a gi_cflags <<< "$(pkg-config --cflags girepository-2.0)"
-          printf '#include <girepository.h>\nint main() { GIRepository *r = gi_repository_new(); g_object_unref(r); }\n' | clang++ -x c++ -fsyntax-only "${gi_cflags[@]}" -
+          printf '#include <girepository/girepository.h>\nint main() { GIRepository *r = gi_repository_new(); g_object_unref(r); }\n' | clang++ -x c++ -fsyntax-only "${gi_cflags[@]}" -
       - name: Prepare pinned Skia source
         run: |
           mkdir -p "$HOME/builders"
