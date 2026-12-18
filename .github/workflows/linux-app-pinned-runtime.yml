@@ -58,6 +58,24 @@ jobs:
       - run: bun run build
       - run: one check --target linux
       - run: one build --target linux --runtime "$RUNNER_TEMP/one-linux-runtime"
+      - name: Remove generated debug IDs
+        run: |
+          # These comments have no accompanying source map in the Linux app.
+          # Keep this transformation narrow and fail if One changes its output format.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path('.one/native/linux/app.js')
+          source = path.read_bytes()
+          if b'sourceMappingURL=' in source or list(path.parent.glob('*.map')):
+              raise SystemExit('App has source maps; review debug ID removal')
+          cleaned, count = re.subn(rb'(?m)^//# debugId=[0-9A-F]{32}\r?\n', b'', source)
+          if not count or b'//# debugId=' in cleaned:
+              raise SystemExit('Unexpected or missing debug IDs; review One output')
+          path.write_bytes(cleaned)
+          print(f'Removed {count} generated debug ID comments')
+          PY
       - name: Archive and test app
         run: |
           tar -C .one/native -czf "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz" linux
