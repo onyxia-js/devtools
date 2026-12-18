@@ -33,6 +33,7 @@ jobs:
           cp "$installed/metadata" "$RUNNER_TEMP/flatpak-build/metadata"
           mkdir -p "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools"
           printf '%s\n' initial > "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools/update-probe"
+          flatpak build-finish "$RUNNER_TEMP/flatpak-build"
       - name: Test signed repository updates
         run: |
           ruby -ryaml -e 'workflow = YAML.load_file(ARGV[0]); puts workflow.fetch("jobs").fetch("build").fetch("steps").find { |step| step["name"] == "Test signed repository updates" }.fetch("run")' .github/workflows/linux-flatpak-build.yml > "$RUNNER_TEMP/test-signed-updates.sh"
