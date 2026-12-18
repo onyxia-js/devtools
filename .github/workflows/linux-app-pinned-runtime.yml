@@ -115,14 +115,14 @@ jobs:
         shell: bash
         run: |
           source_epoch="$(git -c safe.directory="$GITHUB_WORKSPACE" show -s --format=%ct HEAD)"
+          mkdir -p ci-app-artifact
           tar --sort=name --mtime="@$source_epoch" --owner=0 --group=0 --numeric-owner \
-            -C .one/native -cf - linux | gzip -n > "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz"
+            -C .one/native -cf - linux | gzip -n > ci-app-artifact/onyxia-devtools-linux-x86_64.tar.gz
+          cp "$RUNNER_TEMP/linux-app-packages.txt" ci-app-artifact/linux-app-packages.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-app-untested
-          path: |
-            ${{ runner.temp }}/onyxia-devtools-linux-x86_64.tar.gz
-            ${{ runner.temp }}/linux-app-packages.txt
+          path: ci-app-artifact/
           if-no-files-found: error
   test:
     needs: [resolve, build]
