@@ -16,13 +16,23 @@ jobs:
       UBUNTU_SNAPSHOT: 20261217T000000Z
     steps:
       - name: Install build dependencies from snapshot
+        shell: bash
         run: |
-          # The minimal base image needs a CA bundle before it can access the HTTPS snapshot.
+          # Bootstrap trust without installing packages from the live archive.
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates
-          apt-get -o APT::Update::Error-Mode=any -S "$UBUNTU_SNAPSHOT" update
-          apt-get -S "$UBUNTU_SNAPSHOT" install -y --no-install-recommends \
-            build-essential ca-certificates clang curl git python3 pkg-config libnode-dev \
+          (cd "$RUNNER_TEMP" && apt-get download ca-certificates)
+          dpkg-deb --extract "$RUNNER_TEMP"/ca-certificates_*.deb "$RUNNER_TEMP/bootstrap-ca"
+          cat "$RUNNER_TEMP"/bootstrap-ca/usr/share/ca-certificates/mozilla/*.crt > "$RUNNER_TEMP/bootstrap-ca.pem"
+          for suite in resolute resolute-updates resolute-security resolute-backports; do
+            printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://snapshot.ubuntu.com/ubuntu/%s %s main universe multiverse restricted\n' "$UBUNTU_SNAPSHOT" "$suite"
+          done > "$RUNNER_TEMP/snapshot.list"
+          mkdir -p "$RUNNER_TEMP/snapshot-lists/partial"
+          snapshot_opts=(-o "Dir::Etc::sourcelist=$RUNNER_TEMP/snapshot.list" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$RUNNER_TEMP/snapshot-lists" -o "Acquire::https::CaInfo=$RUNNER_TEMP/bootstrap-ca.pem")
+          apt-get "${snapshot_opts[@]}" -o APT::Update::Error-Mode=any update
+          cert_version="$(apt-cache "${snapshot_opts[@]}" policy ca-certificates | awk '/Candidate:/ { print $2 }')"
+          test -n "$cert_version" && test "$cert_version" != '(none)'
+          apt-get "${snapshot_opts[@]}" install -y --allow-downgrades --no-install-recommends \
+            build-essential "ca-certificates=$cert_version" clang curl git python3 pkg-config libnode-dev \
             libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev \
             libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev \
             libgirepository-2.0-dev libwebkitgtk-6.0-dev
