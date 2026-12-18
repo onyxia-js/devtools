@@ -33,13 +33,13 @@ jobs:
           cert_version="$(apt-cache "${snapshot_opts[@]}" policy ca-certificates | awk '/Candidate:/ { print $2 }')"
           test -n "$cert_version" && test "$cert_version" != '(none)'
           apt-get "${snapshot_opts[@]}" install -y --allow-downgrades --no-install-recommends \
-            build-essential "ca-certificates=$cert_version" clang cmake curl git patch perl python3 pkg-config libnode-dev rsync unzip xz-utils \
+            build-essential "ca-certificates=$cert_version" clang cmake curl git ninja-build patch perl python3 pkg-config libnode-dev rsync unzip xz-utils \
             libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev \
             libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev \
             libgirepository-2.0-dev libwebkitgtk-6.0-dev
           pkg-config --exists 'gtk4 >= 4.12' pangocairo 'libadwaita-1 >= 1.4' wayland-client fontconfig gstreamer-app-1.0 vte-2.91-gtk4 libsecret-1 girepository-2.0 webkitgtk-6.0
           test -f /usr/include/node/node_api.h
-          for tool in clang cmake git patch perl python3 rsync; do command -v "$tool" >/dev/null; done
+          for tool in clang cmake git ninja patch perl python3 rsync; do command -v "$tool" >/dev/null; done
           clang --version
           dpkg-query -W -f='${binary:Package} ${Version}\n' | LC_ALL=C sort > "$RUNNER_TEMP/linux-build-packages.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
