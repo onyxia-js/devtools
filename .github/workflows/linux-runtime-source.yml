@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 180
     steps:
       - name: Check out DevTools
@@ -31,8 +31,12 @@ jobs:
           sudo apt-get install -y clang python3 pkg-config libnode-dev libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev mesa-vulkan-drivers sway
           pkg-config --exists 'gtk4 >= 4.12' pangocairo 'libadwaita-1 >= 1.4' wayland-client fontconfig gstreamer-app-1.0 vte-2.91-gtk4 libsecret-1 girepository-2.0 webkitgtk-6.0
           test -f /usr/include/node/node_api.h
-          read -r -a gi_cflags <<< "$(pkg-config --cflags girepository-2.0)"
-          printf '#include <girepository/girepository.h>\nint main() { GIRepository *r = gi_repository_new(); g_object_unref(r); }\n' | clang++ -x c++ -fsyntax-only "${gi_cflags[@]}" -
+      - name: Check One engine compatibility
+        working-directory: ${{ runner.temp }}/one-source/source
+        run: |
+          bun install
+          # shellcheck disable=SC2016
+          bun -e 'import { bunEngineRoot } from "./packages/peach-engine/core-abi/desktop/bun-engine"; const root = await bunEngineRoot("linux/x64"); const result = Bun.spawnSync([`${root}/bun`, "--version"], { stdout: "inherit", stderr: "inherit" }); if (result.exitCode !== 0) process.exit(result.exitCode || 1)'
       - name: Prepare pinned Skia source
         run: |
           mkdir -p "$HOME/builders"
@@ -43,9 +47,6 @@ jobs:
       - name: Build Linux runtime
         working-directory: ${{ runner.temp }}/one-source/source
         run: |
-          # Ubuntu 24.04 has GIRepository 2.80; dup_default was added in 2.86.
-          python3 -c 'from pathlib import Path; p = Path("packages/peach-engine/core-abi/linux/PeachGI.cpp"); s = p.read_text(); old = "repository = gi_repository_dup_default();"; assert s.count(old) == 1; p.write_text(s.replace(old, "repository = gi_repository_new();"))'
-          bun install
           bun packages/peach-engine/core-abi/closure/prepare-native.ts host
           bun packages/peach-engine/core-abi/linux/build.ts --out "$RUNNER_TEMP/one-linux-build" --runtime-out "$RUNNER_TEMP/one-linux-runtime"
       - name: Preserve built Linux runtime
