@@ -28,8 +28,9 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang python3 pkg-config libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev mesa-vulkan-drivers sway
+          sudo apt-get install -y clang python3 pkg-config libnode-dev libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev mesa-vulkan-drivers sway
           pkg-config --exists 'gtk4 >= 4.12' pangocairo 'libadwaita-1 >= 1.4' wayland-client fontconfig gstreamer-app-1.0 vte-2.91-gtk4 libsecret-1 girepository-2.0 webkitgtk-6.0
+          test -f /usr/include/node/node_api.h
       - name: Prepare pinned Skia source
         run: |
           mkdir -p "$HOME/builders"
@@ -43,6 +44,12 @@ jobs:
           bun install
           bun packages/peach-engine/core-abi/closure/prepare-native.ts host
           bun packages/peach-engine/core-abi/linux/build.ts --out "$RUNNER_TEMP/one-linux-build" --runtime-out "$RUNNER_TEMP/one-linux-runtime"
+      - name: Preserve built Linux runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-runtime-source
+          path: ${{ runner.temp }}/one-linux-runtime/
+          if-no-files-found: error
       - name: Install One CLI
         run: |
           curl -fsSL https://onestack.dev/install.sh -o "$RUNNER_TEMP/install-one.sh"
