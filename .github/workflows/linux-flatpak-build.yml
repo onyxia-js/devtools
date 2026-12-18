@@ -89,10 +89,25 @@ jobs:
             TMPDIR="$RUNNER_TEMP/flatpak-test-tmp" one test --target linux --app "$RUNNER_TEMP/flatpak-test-app"
       - name: Create experimental bundle
         run: flatpak build-bundle "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak" dev.onyxia.Devtools.Experiment
+      - name: Record package provenance
+        env:
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          digest="$(sha256sum "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak" | cut -d ' ' -f 1)"
+          version="$(jq -er '.version' package.json)"
+          jq -n \
+            --arg sourceRunId "$SOURCE_RUN_ID" --arg sourceSha "$SOURCE_SHA" \
+            --arg workflowSha "$GITHUB_SHA" --arg buildRunId "$GITHUB_RUN_ID" \
+            --arg version "$version" --arg sha256 "$digest" \
+            '{sourceRunId: $sourceRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, version: $version, bundle: "onyxia-devtools-experiment.flatpak", sha256: $sha256}' \
+            > "$RUNNER_TEMP/flatpak-provenance.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-flatpak-experiment
-          path: ${{ runner.temp }}/onyxia-devtools-experiment.flatpak
+          path: |
+            ${{ runner.temp }}/onyxia-devtools-experiment.flatpak
+            ${{ runner.temp }}/flatpak-provenance.json
           if-no-files-found: error
       - name: Test local repository update
         run: |
