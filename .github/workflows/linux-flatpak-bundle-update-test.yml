@@ -78,3 +78,13 @@ jobs:
           after="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
           test "$before" != "$after"
           test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-network-update
+          printf '%s\n' unsigned-network-update > "$RUNNER_TEMP/build/files/share/onyxia-devtools/update-probe"
+          unsigned="$(flatpak build-export "$repo" "$RUNNER_TEMP/build" | awk '/^Commit:/ { print $2 }')"
+          test -n "$unsigned" && test "$unsigned" != "$after"
+          flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$repo"
+          test "$(flatpak --user remote-info --show-commit "$remote" dev.onyxia.Devtools.Experiment)" = "$unsigned"
+          flatpak --user update --noninteractive dev.onyxia.Devtools.Experiment > "$RUNNER_TEMP/unsigned-update.log" 2>&1 || true
+          cat "$RUNNER_TEMP/unsigned-update.log"
+          grep -Ei 'gpg|signature|verification' "$RUNNER_TEMP/unsigned-update.log"
+          test "$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)" = "$after"
+          test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-network-update
