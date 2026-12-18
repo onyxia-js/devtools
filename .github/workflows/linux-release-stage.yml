@@ -1,0 +1,128 @@
+name: Prepare Linux release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag of an existing published GitHub release
+        required: true
+        type: string
+      flatpak_run_id:
+        description: Successful Linux Flatpak build experiment run ID
+        required: true
+        type: string
+      previous_stage_run_id:
+        description: Previous successful Prepare Linux release run ID (empty for the first release)
+        required: false
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  stage:
+    runs-on: ubuntu-26.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      FLATPAK_RUN_ID: ${{ inputs.flatpak_run_id }}
+      PREVIOUS_RUN_ID: ${{ inputs.previous_stage_run_id }}
+      APP_ID: ${{ vars.LINUX_FLATPAK_APP_ID }}
+      UPDATE_URL: ${{ vars.LINUX_FLATPAK_UPDATE_URL }}
+      SIGNING_FINGERPRINT: ${{ vars.LINUX_FLATPAK_SIGNING_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: Verify release and build provenance
+        id: release
+        run: |
+          case "$FLATPAK_RUN_ID" in *[!0-9]*|'') echo 'Flatpak run ID must be numeric' >&2; exit 1;; esac
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo 'Invalid release tag' >&2; exit 1
+          fi
+          test -n "$APP_ID" && test -n "$UPDATE_URL" && test -n "$SIGNING_FINGERPRINT"
+          gh release view --json tagName,isDraft -- "$RELEASE_TAG" | jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' >/dev/null
+          source_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)"
+          workflow_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FLATPAK_RUN_ID" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.status == "completed" and .conclusion == "success" and
+              .path == ".github/workflows/linux-flatpak-build.yml" and .head_repository.full_name == $repo) | .head_sha')"
+          gh run download "$FLATPAK_RUN_ID" -n linux-flatpak-experiment -D "$RUNNER_TEMP/flatpak-input"
+          result="$(bun scripts/verify-linux-artifact.ts "$RUNNER_TEMP/flatpak-input" "$RELEASE_TAG" "$source_sha" "$workflow_sha" "$FLATPAK_RUN_ID" "$APP_ID")"
+          app_run="$(jq -er .sourceRunId <<< "$result")"
+          runtime_run="$(jq -er .runtimeRunId <<< "$result")"
+          app_workflow_sha="$(jq -er .appWorkflowSha <<< "$result")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$app_run" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$app_workflow_sha" '
+            .status == "completed" and .conclusion == "success" and .head_sha == $sha and
+            .path == ".github/workflows/linux-app-pinned-runtime.yml" and .head_repository.full_name == $repo' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$runtime_run" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$source_sha" '
+            .status == "completed" and .conclusion == "success" and .head_sha == $sha and
+            .path == ".github/workflows/linux-build-environment.yml" and .head_repository.full_name == $repo' >/dev/null
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "version=$(jq -er .version <<< "$result")" >> "$GITHUB_OUTPUT"
+      - name: Restore previous staged repository
+        if: ${{ inputs.previous_stage_run_id != '' }}
+        run: |
+          case "$PREVIOUS_RUN_ID" in *[!0-9]*|'') echo 'Previous stage run ID must be numeric' >&2; exit 1;; esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIOUS_RUN_ID" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .status == "completed" and .conclusion == "success" and
+            .path == ".github/workflows/linux-release-stage.yml" and .head_repository.full_name == $repo' >/dev/null
+          gh run download "$PREVIOUS_RUN_ID" -n "linux-release-stage-$PREVIOUS_RUN_ID" -D "$RUNNER_TEMP/previous"
+          jq -e --arg run "$PREVIOUS_RUN_ID" --arg id "$APP_ID" --arg url "$UPDATE_URL" --arg key "$SIGNING_FINGERPRINT" '
+            .buildRunId == $run and .appId == $id and .updateUrl == $url and .signingFingerprint == $key' "$RUNNER_TEMP/previous/provenance.json" >/dev/null
+          expected="$(jq -er .repositorySha256 "$RUNNER_TEMP/previous/provenance.json")"
+          actual="$(sha256sum "$RUNNER_TEMP/previous/repository.tar.gz" | cut -d ' ' -f 1)"
+          test "$expected" = "$actual"
+          expected_key="$(jq -er .publicKeySha256 "$RUNNER_TEMP/previous/provenance.json")"
+          actual_key="$(sha256sum "$RUNNER_TEMP/previous/public.gpg" | cut -d ' ' -f 1)"
+          test "$expected_key" = "$actual_key"
+          python3 scripts/extract-flatpak-repo.py "$RUNNER_TEMP/previous/repository.tar.gz" "$RUNNER_TEMP/previous"
+      - name: Install Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak gnupg ostree
+      - name: Stage signed repository and bundle
+        env:
+          PRIVATE_KEY_BASE64: ${{ secrets.LINUX_FLATPAK_SIGNING_KEY_BASE64 }}
+        run: |
+          test -n "$PRIVATE_KEY_BASE64" || { echo 'Missing Flatpak signing key' >&2; exit 1; }
+          umask 077
+          export GNUPGHOME="$RUNNER_TEMP/flatpak-signing-keyring"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s' "$PRIVATE_KEY_BASE64" | base64 -d | gpg --batch --import
+          gpg --batch --list-secret-keys "$SIGNING_FINGERPRINT" >/dev/null
+          bundle="$RUNNER_TEMP/flatpak-input/onyxia-devtools-experiment.flatpak"
+          if [ -n "$PREVIOUS_RUN_ID" ]; then
+            scripts/stage-flatpak-update.sh "$RUNNER_TEMP/previous" "$bundle" "$RUNNER_TEMP/staged" "$APP_ID" master "$UPDATE_URL" "$SIGNING_FINGERPRINT"
+          else
+            scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/staged" "$APP_ID" master "$UPDATE_URL" "$SIGNING_FINGERPRINT"
+          fi
+      - name: Record staged release
+        env:
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          mkdir "$RUNNER_TEMP/release-output"
+          image="Onyxia-DevTools-$VERSION-linux-x86_64.flatpak"
+          cp "$RUNNER_TEMP/staged/app.flatpak" "$RUNNER_TEMP/release-output/$image"
+          cp "$RUNNER_TEMP/staged/public.gpg" "$RUNNER_TEMP/staged/update-url.txt" "$RUNNER_TEMP/release-output/"
+          tar -C "$RUNNER_TEMP/staged" -czf "$RUNNER_TEMP/release-output/repository.tar.gz" repo
+          bundle_sha="$(sha256sum "$RUNNER_TEMP/release-output/$image" | cut -d ' ' -f 1)"
+          repo_sha="$(sha256sum "$RUNNER_TEMP/release-output/repository.tar.gz" | cut -d ' ' -f 1)"
+          key_sha="$(sha256sum "$RUNNER_TEMP/release-output/public.gpg" | cut -d ' ' -f 1)"
+          jq -n --arg tag "$RELEASE_TAG" --arg sourceSha "$SOURCE_SHA" --arg workflowSha "$GITHUB_SHA" \
+            --arg buildRunId "$GITHUB_RUN_ID" --arg flatpakRunId "$FLATPAK_RUN_ID" --arg previousRunId "$PREVIOUS_RUN_ID" \
+            --arg version "$VERSION" --arg appId "$APP_ID" --arg updateUrl "$UPDATE_URL" --arg signingFingerprint "$SIGNING_FINGERPRINT" \
+            --arg bundle "$image" --arg bundleSha256 "$bundle_sha" --arg repositorySha256 "$repo_sha" --arg publicKeySha256 "$key_sha" \
+            '{tag:$tag, sourceSha:$sourceSha, workflowSha:$workflowSha, buildRunId:$buildRunId, flatpakRunId:$flatpakRunId, previousRunId:$previousRunId, version:$version, appId:$appId, updateUrl:$updateUrl, signingFingerprint:$signingFingerprint, bundle:$bundle, bundleSha256:$bundleSha256, repositorySha256:$repositorySha256, publicKeySha256:$publicKeySha256}' \
+            > "$RUNNER_TEMP/release-output/provenance.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-release-stage-${{ github.run_id }}
+          path: ${{ runner.temp }}/release-output/
+          if-no-files-found: error

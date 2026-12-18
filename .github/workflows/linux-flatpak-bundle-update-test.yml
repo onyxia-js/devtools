@@ -61,6 +61,23 @@ jobs:
           fi
           url=http://127.0.0.1:18765/repo
           scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback
+          tar -C "$RUNNER_TEMP/staged" -czf "$RUNNER_TEMP/previous-repo.tar.gz" repo
+          mkdir "$RUNNER_TEMP/previous"
+          cp "$RUNNER_TEMP/staged/public.gpg" "$RUNNER_TEMP/staged/update-url.txt" "$RUNNER_TEMP/previous/"
+          python3 scripts/extract-flatpak-repo.py "$RUNNER_TEMP/previous-repo.tar.gz" "$RUNNER_TEMP/previous"
+          python3 - "$RUNNER_TEMP/malicious.tar.gz" <<'PY'
+          import sys, tarfile
+          with tarfile.open(sys.argv[1], 'w:gz') as archive:
+              link = tarfile.TarInfo('repo/escape')
+              link.type = tarfile.SYMTYPE
+              link.linkname = '../../outside'
+              archive.addfile(link)
+          PY
+          mkdir "$RUNNER_TEMP/malicious-destination"
+          if python3 scripts/extract-flatpak-repo.py "$RUNNER_TEMP/malicious.tar.gz" "$RUNNER_TEMP/malicious-destination"; then
+            echo 'Unsafe repository archive was accepted' >&2
+            exit 1
+          fi
           mkdir "$RUNNER_TEMP/host"
           cp -a "$RUNNER_TEMP/staged/repo" "$RUNNER_TEMP/host/repo"
           repo="$RUNNER_TEMP/host/repo"
@@ -86,21 +103,21 @@ jobs:
           flatpak build-finish "$RUNNER_TEMP/build"
           flatpak build-export "$RUNNER_TEMP/next-source" "$RUNNER_TEMP/build"
           flatpak build-bundle "$RUNNER_TEMP/next-source" "$RUNNER_TEMP/next.flatpak" dev.onyxia.Devtools.Experiment master
-          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/staged/invalid-update" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback; then
+          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/previous" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/previous/invalid-update" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback; then
             echo 'Output inside previous staging directory was accepted' >&2
             exit 1
           fi
-          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/invalid-update" dev.onyxia.Devtools.Experiment master http://127.0.0.1:18765/changed "$key" --test-loopback; then
+          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/previous" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/invalid-update" dev.onyxia.Devtools.Experiment master http://127.0.0.1:18765/changed "$key" --test-loopback; then
             echo 'Changed update URL was accepted' >&2
             exit 1
           fi
-          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/invalid-update" dev.onyxia.Devtools.Experiment master "$url" 0000000000000000000000000000000000000000 --test-loopback; then
+          if scripts/stage-flatpak-update.sh "$RUNNER_TEMP/previous" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/invalid-update" dev.onyxia.Devtools.Experiment master "$url" 0000000000000000000000000000000000000000 --test-loopback; then
             echo 'Changed signing key was accepted' >&2
             exit 1
           fi
-          scripts/stage-flatpak-update.sh "$RUNNER_TEMP/staged" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/next-staged" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback
+          scripts/stage-flatpak-update.sh "$RUNNER_TEMP/previous" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/next-staged" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback
           ref=app/dev.onyxia.Devtools.Experiment/x86_64/master
-          test "$(ostree --repo="$RUNNER_TEMP/staged/repo" rev-parse "$ref")" = "$before"
+          test "$(ostree --repo="$RUNNER_TEMP/previous/repo" rev-parse "$ref")" = "$before"
           ostree --repo="$RUNNER_TEMP/next-staged/repo" show "$before" >/dev/null
           mv "$repo" "$RUNNER_TEMP/host/previous-repo"
           cp -a "$RUNNER_TEMP/next-staged/repo" "$repo"
