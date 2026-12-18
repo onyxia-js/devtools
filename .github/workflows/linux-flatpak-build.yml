@@ -36,7 +36,7 @@ jobs:
       - name: Install Flatpak tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder sway mesa-vulkan-drivers
+          sudo apt-get install -y desktop-file-utils flatpak flatpak-builder sway mesa-vulkan-drivers
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Download experimental app
         env:
@@ -51,6 +51,8 @@ jobs:
           flatpak-builder --user --install --install-deps-from=flathub --repo="$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" scripts/flatpak/dev.onyxia.Devtools.Experiment.yml
       - name: Check packaged libraries
         run: |
+          desktop-file-validate "$HOME/.local/share/flatpak/exports/share/applications/dev.onyxia.Devtools.Experiment.desktop"
+          test -f "$HOME/.local/share/flatpak/exports/share/icons/hicolor/512x512/apps/dev.onyxia.Devtools.Experiment.png"
           expected="$(sha256sum _flatpak-payload/linux/one-linux-host | cut -d ' ' -f 1)"
           actual="$(flatpak run --command=sha256sum dev.onyxia.Devtools.Experiment /app/lib/onyxia-devtools/one-linux-host | cut -d ' ' -f 1)"
           test "$expected" = "$actual"

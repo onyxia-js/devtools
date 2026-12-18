@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Onyxia DevTools (Experimental)
+Exec=onyxia-devtools
+Icon=dev.onyxia.Devtools.Experiment
+StartupWMClass=dev.one.App
+Categories=Development;
+Terminal=false

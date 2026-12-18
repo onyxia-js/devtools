@@ -36,6 +36,8 @@ modules:
       - install -Dm755 peach-linux.node /app/lib/onyxia-devtools/peach-linux.node
       - install -Dm644 app.js /app/lib/onyxia-devtools/app.js
       - install -Dm755 onyxia-devtools /app/bin/onyxia-devtools
+      - install -Dm644 dev.onyxia.Devtools.Experiment.desktop /app/share/applications/dev.onyxia.Devtools.Experiment.desktop
+      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/dev.onyxia.Devtools.Experiment.png
     sources:
       - type: dir
         path: ../../_flatpak-payload/linux
@@ -43,3 +45,7 @@ modules:
         dest-filename: onyxia-devtools
         commands:
           - exec /app/lib/onyxia-devtools/run "$@"
+      - type: file
+        path: dev.onyxia.Devtools.Experiment.desktop
+      - type: file
+        path: ../../assets/icon.png
