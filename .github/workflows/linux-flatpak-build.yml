@@ -33,6 +33,9 @@ jobs:
           flatpak-builder --user --install --install-deps-from=flathub --repo="$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" scripts/flatpak/dev.onyxia.Devtools.Experiment.yml
       - name: Check packaged libraries
         run: |
+          expected="$(sha256sum _flatpak-payload/linux/one-linux-host | cut -d ' ' -f 1)"
+          actual="$(flatpak run --command=sha256sum dev.onyxia.Devtools.Experiment /app/lib/onyxia-devtools/one-linux-host | cut -d ' ' -f 1)"
+          test "$expected" = "$actual"
           for binary in one-linux-host peach-linux.node; do
             flatpak run --command=ldd dev.onyxia.Devtools.Experiment "/app/lib/onyxia-devtools/$binary" | tee "$RUNNER_TEMP/$binary.libraries"
             if grep -F 'not found' "$RUNNER_TEMP/$binary.libraries"; then
