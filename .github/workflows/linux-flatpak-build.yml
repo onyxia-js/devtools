@@ -2,6 +2,11 @@ name: Linux Flatpak build experiment
 
 on:
   workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful Linux runtime source-build run ID
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -12,8 +17,20 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
+      - name: Resolve source build
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          case "$SOURCE_RUN_ID" in *[!0-9]*|'') echo 'Source run ID must be numeric' >&2; exit 1;; esac
+          source_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.status == "completed" and .conclusion == "success" and
+              .path == ".github/workflows/linux-runtime-source.yml" and .head_repository.full_name == $repo) | .head_sha')"
+          echo "sha=$source_sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - name: Install Flatpak tools
@@ -24,8 +41,9 @@ jobs:
       - name: Download experimental app
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
         run: |
-          gh run download 50239547748 -n linux-app-experiment -D "$RUNNER_TEMP/archive"
+          gh run download "$SOURCE_RUN_ID" -n linux-app-from-source -D "$RUNNER_TEMP/archive"
           mkdir _flatpak-payload
           tar -C _flatpak-payload -xzf "$RUNNER_TEMP/archive/onyxia-devtools-linux-x86_64.tar.gz"
       - name: Build and install experimental package
