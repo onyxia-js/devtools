@@ -89,6 +89,12 @@ jobs:
             sleep 1
           done
           curl -fsS "$url/summary" -o /dev/null
+          initial_commit="$(ostree --repo="$RUNNER_TEMP/staged/repo" rev-parse app/dev.onyxia.Devtools.Experiment/x86_64/master)"
+          scripts/verify-flatpak-distribution.sh "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment "$url" "$key" "$initial_commit" --test-loopback
+          if scripts/verify-flatpak-distribution.sh "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment "$url" 0000000000000000000000000000000000000000 "$initial_commit" --test-loopback; then
+            echo 'Incorrect verification key was accepted' >&2
+            exit 1
+          fi
           flatpak --user install --noninteractive --bundle "$RUNNER_TEMP/staged/app.flatpak"
           remote="$(flatpak --user info --show-origin dev.onyxia.Devtools.Experiment)"
           test "$(ostree --repo="$HOME/.local/share/flatpak/repo" remote show-url "$remote")" = "$url"
@@ -121,6 +127,12 @@ jobs:
           ostree --repo="$RUNNER_TEMP/next-staged/repo" show "$before" >/dev/null
           mv "$repo" "$RUNNER_TEMP/host/previous-repo"
           cp -a "$RUNNER_TEMP/next-staged/repo" "$repo"
+          next_commit="$(ostree --repo="$RUNNER_TEMP/next-staged/repo" rev-parse "$ref")"
+          scripts/verify-flatpak-distribution.sh "$RUNNER_TEMP/next-staged" dev.onyxia.Devtools.Experiment "$url" "$key" "$next_commit" --test-loopback
+          if scripts/verify-flatpak-distribution.sh "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment "$url" "$key" "$initial_commit" --test-loopback; then
+            echo 'Outdated hosted repository was accepted' >&2
+            exit 1
+          fi
           flatpak --user update --noninteractive dev.onyxia.Devtools.Experiment
           after="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
           test "$before" != "$after"

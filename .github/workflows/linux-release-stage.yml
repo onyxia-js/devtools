@@ -115,11 +115,12 @@ jobs:
           bundle_sha="$(sha256sum "$RUNNER_TEMP/release-output/$image" | cut -d ' ' -f 1)"
           repo_sha="$(sha256sum "$RUNNER_TEMP/release-output/repository.tar.gz" | cut -d ' ' -f 1)"
           key_sha="$(sha256sum "$RUNNER_TEMP/release-output/public.gpg" | cut -d ' ' -f 1)"
+          ostree_commit="$(ostree --repo="$RUNNER_TEMP/staged/repo" rev-parse "app/$APP_ID/x86_64/master")"
           jq -n --arg tag "$RELEASE_TAG" --arg sourceSha "$SOURCE_SHA" --arg workflowSha "$GITHUB_SHA" \
             --arg buildRunId "$GITHUB_RUN_ID" --arg flatpakRunId "$FLATPAK_RUN_ID" --arg previousRunId "$PREVIOUS_RUN_ID" \
             --arg version "$VERSION" --arg appId "$APP_ID" --arg updateUrl "$UPDATE_URL" --arg signingFingerprint "$SIGNING_FINGERPRINT" \
-            --arg bundle "$image" --arg bundleSha256 "$bundle_sha" --arg repositorySha256 "$repo_sha" --arg publicKeySha256 "$key_sha" \
-            '{tag:$tag, sourceSha:$sourceSha, workflowSha:$workflowSha, buildRunId:$buildRunId, flatpakRunId:$flatpakRunId, previousRunId:$previousRunId, version:$version, appId:$appId, updateUrl:$updateUrl, signingFingerprint:$signingFingerprint, bundle:$bundle, bundleSha256:$bundleSha256, repositorySha256:$repositorySha256, publicKeySha256:$publicKeySha256}' \
+            --arg bundle "$image" --arg bundleSha256 "$bundle_sha" --arg repositorySha256 "$repo_sha" --arg publicKeySha256 "$key_sha" --arg ostreeCommit "$ostree_commit" \
+            '{tag:$tag, sourceSha:$sourceSha, workflowSha:$workflowSha, buildRunId:$buildRunId, flatpakRunId:$flatpakRunId, previousRunId:$previousRunId, version:$version, appId:$appId, updateUrl:$updateUrl, signingFingerprint:$signingFingerprint, bundle:$bundle, bundleSha256:$bundleSha256, repositorySha256:$repositorySha256, publicKeySha256:$publicKeySha256, ostreeCommit:$ostreeCommit}' \
             > "$RUNNER_TEMP/release-output/provenance.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

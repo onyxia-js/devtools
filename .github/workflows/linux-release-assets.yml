@@ -1,0 +1,81 @@
+name: Attach Linux release assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag of an existing published GitHub release
+        required: true
+        type: string
+      stage_run_id:
+        description: Successful Prepare Linux release run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-26.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      STAGE_RUN_ID: ${{ inputs.stage_run_id }}
+      APP_ID: ${{ vars.LINUX_FLATPAK_APP_ID }}
+      UPDATE_URL: ${{ vars.LINUX_FLATPAK_UPDATE_URL }}
+      SIGNING_FINGERPRINT: ${{ vars.LINUX_FLATPAK_SIGNING_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: Verify release and staged artifact
+        id: stage
+        run: |
+          case "$STAGE_RUN_ID" in *[!0-9]*|'') echo 'Stage run ID must be numeric' >&2; exit 1;; esac
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo 'Invalid release tag' >&2; exit 1
+          fi
+          test -n "$APP_ID" && test -n "$UPDATE_URL" && test -n "$SIGNING_FINGERPRINT"
+          gh release view --json tagName,isDraft -- "$RELEASE_TAG" | jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' >/dev/null
+          source_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)"
+          workflow_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGE_RUN_ID" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.status == "completed" and .conclusion == "success" and
+              .path == ".github/workflows/linux-release-stage.yml" and .head_repository.full_name == $repo) | .head_sha')"
+          gh run download "$STAGE_RUN_ID" -n "linux-release-stage-$STAGE_RUN_ID" -D "$RUNNER_TEMP/linux-release"
+          result="$(bun scripts/verify-linux-stage.ts "$RUNNER_TEMP/linux-release" "$RELEASE_TAG" "$source_sha" "$workflow_sha" "$STAGE_RUN_ID" "$APP_ID" "$UPDATE_URL" "$SIGNING_FINGERPRINT")"
+          echo "bundle=$(jq -er .bundle <<< "$result")" >> "$GITHUB_OUTPUT"
+          echo "ostree_commit=$(jq -er .ostreeCommit <<< "$result")" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+      - name: Verify signed bundle and hosted update repository
+        env:
+          BUNDLE: ${{ steps.stage.outputs.bundle }}
+          OSTREE_COMMIT: ${{ steps.stage.outputs.ostree_commit }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak gnupg ostree
+          mkdir "$RUNNER_TEMP/distribution-check"
+          cp "$RUNNER_TEMP/linux-release/$BUNDLE" "$RUNNER_TEMP/distribution-check/app.flatpak"
+          cp "$RUNNER_TEMP/linux-release/public.gpg" "$RUNNER_TEMP/distribution-check/public.gpg"
+          scripts/verify-flatpak-distribution.sh "$RUNNER_TEMP/distribution-check" "$APP_ID" "$UPDATE_URL" "$SIGNING_FINGERPRINT" "$OSTREE_COMMIT"
+      - name: Attach assets to GitHub release
+        env:
+          BUNDLE: ${{ steps.stage.outputs.bundle }}
+          SOURCE_SHA: ${{ steps.stage.outputs.source_sha }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_SHA"
+          gh release view --json tagName,isDraft -- "$RELEASE_TAG" | jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' >/dev/null
+          gh release view --json assets --jq '.assets[].name' -- "$RELEASE_TAG" > "$RUNNER_TEMP/existing-assets"
+          for name in "$BUNDLE" linux-provenance.json; do
+            if grep -Fx -- "$name" "$RUNNER_TEMP/existing-assets"; then
+              echo "Release asset already exists: $name" >&2
+              exit 1
+            fi
+          done
+          cp "$RUNNER_TEMP/linux-release/provenance.json" "$RUNNER_TEMP/linux-release/linux-provenance.json"
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/linux-release/$BUNDLE" "$RUNNER_TEMP/linux-release/linux-provenance.json"
