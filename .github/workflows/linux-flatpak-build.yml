@@ -146,10 +146,10 @@ jobs:
             echo 'Unsigned test revision was not created' >&2
             exit 1
           fi
-          if flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment > "$RUNNER_TEMP/unsigned-update.log" 2>&1; then
-            echo 'Unsigned update was unexpectedly accepted' >&2
-            exit 1
-          fi
+          flatpak build-update-repo "$RUNNER_TEMP/flatpak-repo"
+          # A skipped remote can still yield exit status zero; inspect the installed commit and error.
+          flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment > "$RUNNER_TEMP/unsigned-update.log" 2>&1 || true
           cat "$RUNNER_TEMP/unsigned-update.log"
+          test "$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)" = "$signed_commit"
           grep -Ei 'gpg|signature|signed' "$RUNNER_TEMP/unsigned-update.log"
           test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-update
