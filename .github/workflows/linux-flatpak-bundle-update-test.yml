@@ -55,6 +55,10 @@ jobs:
             echo 'Non-loopback HTTP URL was accepted' >&2
             exit 1
           fi
+          if scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/wrong-ref" dev.onyxia.Devtools.Experiment wrong http://127.0.0.1:18765 "$key" --test-loopback; then
+            echo 'Mismatched bundle reference was accepted' >&2
+            exit 1
+          fi
           scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment master http://127.0.0.1:18765 "$key" --test-loopback
           repo="$RUNNER_TEMP/staged/repo"
           python3 -m http.server 18765 --bind 127.0.0.1 --directory "$repo" > "$RUNNER_TEMP/http.log" 2>&1 &
