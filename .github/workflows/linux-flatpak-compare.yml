@@ -63,7 +63,7 @@ jobs:
             flatpak build-import-bundle --ref=app/dev.onyxia.Devtools.Experiment/x86_64/stable \
               "$repo" "$RUNNER_TEMP/$label/onyxia-devtools-experiment.flatpak"
             TZ=UTC FAKETIME_DONT_FAKE_MONOTONIC=1 timeout 180 faketime -f '2026-01-01 00:00:00' \
-              flatpak build-bundle "$repo" "$RUNNER_TEMP/$label-fixed.flatpak" dev.onyxia.Devtools.Experiment
+              flatpak build-bundle "$repo" "$RUNNER_TEMP/$label-fixed.flatpak" dev.onyxia.Devtools.Experiment stable
           done
           sha256sum "$RUNNER_TEMP"/{first,second}-fixed.flatpak
           if cmp -s "$RUNNER_TEMP/first-fixed.flatpak" "$RUNNER_TEMP/second-fixed.flatpak"; then
