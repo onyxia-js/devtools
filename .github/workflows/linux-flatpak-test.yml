@@ -19,7 +19,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak sway mesa-vulkan-drivers
+          sudo apt-get install -y flatpak sway mesa-vulkan-drivers strace
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak --user install --noninteractive -y flathub org.gnome.Platform//51
           curl -fsSL https://onestack.dev/install.sh -o "$RUNNER_TEMP/install-one.sh"
@@ -38,8 +38,9 @@ jobs:
           mkdir "$RUNNER_TEMP/flatpak-test-tmp"
           cat > "$RUNNER_TEMP/flatpak-test-app" <<'EOF'
           #!/bin/sh
-          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
+          strace -f -e trace=process,file -o "$TMPDIR/flatpak-trace-$$" flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
           status=$?
+          if [ "$status" -ne 0 ]; then tail -n 80 "$TMPDIR/flatpak-trace-$$" >&2; fi
           echo "Flatpak launcher exited with status $status" >&2
           exit "$status"
           EOF
