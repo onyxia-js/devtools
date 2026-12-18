@@ -1,0 +1,34 @@
+name: Linux build environment experiment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-26.04
+    container:
+      image: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      UBUNTU_SNAPSHOT: 20261217T000000Z
+    steps:
+      - name: Install build dependencies from snapshot
+        run: |
+          apt-get -S "$UBUNTU_SNAPSHOT" update
+          apt-get -S "$UBUNTU_SNAPSHOT" install -y --no-install-recommends \
+            build-essential ca-certificates clang curl git python3 pkg-config libnode-dev \
+            libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev \
+            libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev \
+            libgirepository-2.0-dev libwebkitgtk-6.0-dev
+          pkg-config --exists 'gtk4 >= 4.12' pangocairo 'libadwaita-1 >= 1.4' wayland-client fontconfig gstreamer-app-1.0 vte-2.91-gtk4 libsecret-1 girepository-2.0 webkitgtk-6.0
+          test -f /usr/include/node/node_api.h
+          clang --version
+          dpkg-query -W -f='${binary:Package} ${Version}\n' | LC_ALL=C sort > "$RUNNER_TEMP/linux-build-packages.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-build-packages
+          path: ${{ runner.temp }}/linux-build-packages.txt
+          if-no-files-found: error
