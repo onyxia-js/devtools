@@ -1,0 +1,55 @@
+name: Desktop build check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux
+          - runner: macos-26
+            target: macos
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Install Linux build dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libvulkan-dev mesa-vulkan-drivers sway
+      - name: Install One CLI
+        run: |
+          curl -fsSL https://onestack.dev/install.sh -o "$RUNNER_TEMP/install-one.sh"
+          ONE_VERSION=3.11.0 ONE_NO_MODIFY_PATH=1 sh "$RUNNER_TEMP/install-one.sh"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: one check --target ${{ matrix.target }}
+      - run: one build --target ${{ matrix.target }}
+      - name: Test Linux app
+        if: matrix.target == 'linux'
+        run: one test --target linux --app .one/native/linux/run
+      - name: Test macOS app
+        if: matrix.target == 'macos'
+        run: one test --target macos --app '.one/native/macos/Onyxia DevTools.app'
+      - name: Archive Linux build
+        if: matrix.target == 'linux'
+        run: tar -czf "$RUNNER_TEMP/devtools-linux-x64.tar.gz" -C .one/native/linux .
+      - name: Archive macOS build
+        if: matrix.target == 'macos'
+        run: ditto -c -k --sequesterRsrc --keepParent '.one/native/macos/Onyxia DevTools.app' "$RUNNER_TEMP/devtools-macos-arm64.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: devtools-${{ matrix.target }}-build-check
+          path: ${{ runner.temp }}/devtools-*
+          if-no-files-found: error
