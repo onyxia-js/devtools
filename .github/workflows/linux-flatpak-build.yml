@@ -69,3 +69,15 @@ jobs:
           name: linux-flatpak-experiment
           path: ${{ runner.temp }}/onyxia-devtools-experiment.flatpak
           if-no-files-found: error
+      - name: Test local repository update
+        run: |
+          flatpak --user remote-add --no-gpg-verify onyxia-test "$RUNNER_TEMP/flatpak-repo"
+          flatpak --user install --noninteractive -y --reinstall onyxia-test dev.onyxia.Devtools.Experiment
+          before="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
+          mkdir -p "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools"
+          printf '%s\n' updated > "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools/update-probe"
+          flatpak build-export "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build"
+          flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment
+          after="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
+          test "$before" != "$after"
+          test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = updated
