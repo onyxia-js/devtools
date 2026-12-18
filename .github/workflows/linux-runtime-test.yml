@@ -34,6 +34,11 @@ jobs:
       - run: bun run build
       - run: one check --target linux
       - run: one build --target linux --runtime "$RUNNER_TEMP/one-linux-runtime"
+      - name: Inspect native library dependencies
+        run: |
+          ldd .one/native/linux/one-linux-host | tee "$RUNNER_TEMP/host-libraries.txt"
+          ldd .one/native/linux/peach-linux.node | tee "$RUNNER_TEMP/peach-libraries.txt"
+          ! grep -F 'not found' "$RUNNER_TEMP/host-libraries.txt" "$RUNNER_TEMP/peach-libraries.txt"
       - name: Archive and extract app
         run: |
           tar -C .one/native -czf "$RUNNER_TEMP/onyxia-devtools-linux-x86_64.tar.gz" linux
