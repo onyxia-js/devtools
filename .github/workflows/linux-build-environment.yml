@@ -60,6 +60,16 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
+      - name: Install pinned Node.js
+        run: |
+          curl -fsSL https://nodejs.org/dist/v24.12.0/node-v24.12.0-linux-x64.tar.xz -o "$RUNNER_TEMP/node.tar.xz"
+          echo 'bdebee276e58d0ef5448f3d5ac12c67daa963dd5e0a9bb621a53d1cefbc852fd  '"$RUNNER_TEMP/node.tar.xz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/node"
+          tar -C "$RUNNER_TEMP/node" --strip-components=1 -xJf "$RUNNER_TEMP/node.tar.xz"
+          test "$("$RUNNER_TEMP/node/bin/node" --version)" = 'v24.12.0'
+          printf 'const value: number = 1; console.log(value)\n' > "$RUNNER_TEMP/node-preflight.ts"
+          test "$("$RUNNER_TEMP/node/bin/node" "$RUNNER_TEMP/node-preflight.ts")" = 1
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
       - name: Install locked One source dependencies
         run: |
           mv one-source "$RUNNER_TEMP/one-source"
