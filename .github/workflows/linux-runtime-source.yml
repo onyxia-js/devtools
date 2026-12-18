@@ -28,7 +28,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang python3 pkg-config libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev mesa-vulkan-drivers sway
+          sudo apt-get install -y clang python3 pkg-config libgtk-4-dev libadwaita-1-dev libvulkan-dev libx11-xcb-dev libgstreamer-plugins-base1.0-dev libvte-2.91-gtk4-dev libsecret-1-dev libgirepository-2.0-dev libwebkitgtk-6.0-dev mesa-vulkan-drivers sway
+          pkg-config --exists 'gtk4 >= 4.12' pangocairo 'libadwaita-1 >= 1.4' wayland-client fontconfig gstreamer-app-1.0 vte-2.91-gtk4 libsecret-1 girepository-2.0 webkitgtk-6.0
       - name: Prepare pinned Skia source
         run: |
           mkdir -p "$HOME/builders"
