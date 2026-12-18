@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       source_sha: ${{ steps.resolve.outputs.source_sha }}
+      app_id: ${{ steps.resolve.outputs.app_id }}
     steps:
       - name: Resolve tested bundle
         id: resolve
@@ -32,12 +33,14 @@ jobs:
           gh run download "$BUNDLE_RUN_ID" -R "$GITHUB_REPOSITORY" -n linux-flatpak-experiment -D "$RUNNER_TEMP/bundle"
           provenance="$RUNNER_TEMP/bundle/flatpak-provenance.json"
           source_sha="$(jq -er --arg run "$BUNDLE_RUN_ID" --arg sha "$run_sha" '
-            select(.buildRunId == $run and .workflowSha == $sha and .appId == "dev.onyxia.Devtools.Experiment" and
+            select(.buildRunId == $run and .workflowSha == $sha and
               (.sourceSha | test("^[a-f0-9]{40}$"))) | .sourceSha' "$provenance")"
+          app_id="$(jq -er '.appId | select(type == "string" and length <= 255 and test("^[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_-]*){2,}$"))' "$provenance")"
           expected="$(jq -er .sha256 "$provenance")"
           actual="$(sha256sum "$RUNNER_TEMP/bundle/onyxia-devtools-experiment.flatpak" | cut -d ' ' -f 1)"
           test "$expected" = "$actual"
           echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "app_id=$app_id" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fedora-flatpak-input
@@ -77,8 +80,10 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/." /home/devtools-test/project
           chown -R devtools-test:devtools-test /home/devtools-test/project
       - name: Install and test the packaged viewer
+        env:
+          APP_ID: ${{ needs.resolve.outputs.app_id }}
         run: |
-          runuser -u devtools-test -- env HOME=/home/devtools-test USER=devtools-test PATH=/usr/local/bin:/usr/bin:/bin dbus-run-session -- bash -e -o pipefail <<'SCRIPT'
+          runuser -u devtools-test -- env HOME=/home/devtools-test USER=devtools-test PATH=/usr/local/bin:/usr/bin:/bin APP_ID="$APP_ID" dbus-run-session -- bash -e -o pipefail <<'SCRIPT'
           cd "$HOME/project"
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak --user install --noninteractive --bundle fedora-input/onyxia-devtools-experiment.flatpak
@@ -87,7 +92,7 @@ jobs:
           mkdir "$HOME/test-tmp"
           cat > "$HOME/flatpak-test-app" <<'WRAPPER'
           #!/bin/sh
-          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
+          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES "$APP_ID" "$@"
           WRAPPER
           chmod +x "$HOME/flatpak-test-app"
           FLATPAK_USER_DIR="$HOME/.local/share/flatpak" TMPDIR="$HOME/test-tmp" one test --target linux --app "$HOME/flatpak-test-app"
