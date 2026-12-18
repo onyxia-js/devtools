@@ -130,7 +130,7 @@ Run `bun run preview` in this checkout to open the sandbox examples in a separat
    }
    ```
 
-4. From the app directory, run `bun run onyxia-preview`. Select **Avatar · Compare** to mount both examples. Search filters the sidebar. Width, height and light/dark color scheme apply to all canvases. Each card has its own props, React state, actions, logs and tweak store. **Reset** remounts visible examples. **Reload** also regenerates the catalog for One's development server. **Open source** opens the preview file in the macOS text editor. The header shows the declaration line. Stop the launcher with Ctrl+C.
+4. From the app directory, run `bun run onyxia-preview`. Select **Avatar · Compare** to mount both examples. Click a canvas or its title to inspect it without resetting the other examples. Search filters the sidebar. The window follows macOS appearance. Width, height and light/dark controls apply to all canvases. Comparison starts at 300 px per canvas unless you set a width. Each card has its own props, React state, actions, logs and tweak store. **Reset** remounts visible examples. **Reload** also regenerates the catalog for One's development server. **Open source** opens the preview file in the macOS text editor. The footer shows the selected declaration line. Stop the launcher with Ctrl+C.
 
 ### Props, tweaks and providers
 

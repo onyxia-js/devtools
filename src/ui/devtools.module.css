@@ -25,6 +25,7 @@
  * THE SOFTWARE.
  */
 /* Keep the devtools and dt-content class hooks available to contributed panels. */
+.previewShell,
 .devtools,
 [class~="devtools"],
 .menu,
@@ -71,6 +72,7 @@
     sans-serif;
 }
 
+.previewShell,
 .devtools,
 [class~="devtools"] {
   box-sizing: border-box;
@@ -420,6 +422,7 @@
   justify-content: center;
 }
 
+.previewShell .heading,
 .devtools .heading,
 [class~="devtools"] .heading {
   margin: 14px 0 4px;
@@ -865,4 +868,140 @@
   color: var(--dt-color-text-muted);
   overflow-wrap: anywhere;
   font-size: 12px;
+}
+
+/* Share the window palette without applying .devtools descendant resets to fixtures. */
+.previewBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.previewNav,
+.previewGroup,
+.previewInspector,
+.previewControls,
+.previewCard {
+  display: flex;
+  flex-direction: column;
+}
+
+.previewNav,
+.previewInspector {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  min-height: 0;
+}
+
+.previewNav {
+  width: 196px;
+  padding: 10px;
+  overflow: auto;
+  border-right: 1px solid var(--dt-color-border);
+}
+
+.previewGroup {
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.previewGroup small {
+  padding-left: 8px;
+}
+
+.button.previewItem {
+  justify-content: flex-start;
+  border-left: 2px solid transparent;
+  text-align: left;
+}
+
+.button.previewChild {
+  padding-left: 20px;
+}
+
+.button.previewItem[aria-pressed="true"] {
+  color: var(--dt-color-chip-text);
+  border-left-color: var(--dt-color-tab-active);
+  background-color: var(--dt-color-chip-surface);
+}
+
+.previewStage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 20px;
+  overflow: auto;
+  padding: 18px;
+  background-color: var(--dt-color-surface-raised);
+}
+
+.previewCard {
+  flex: none;
+  gap: 4px;
+}
+
+.button.previewCaption {
+  align-self: flex-start;
+  font-weight: 600;
+  color: var(--dt-color-text-secondary);
+}
+
+.button.previewCaption[aria-pressed="true"] {
+  color: var(--dt-color-chip-text);
+}
+
+.previewFrame {
+  flex: none;
+  overflow: auto;
+  font: initial;
+  border: 1px solid var(--dt-color-border-control);
+}
+
+.previewSelected {
+  border-color: var(--dt-color-tab-active);
+}
+
+.previewInspector {
+  width: 284px;
+  border-left: 1px solid var(--dt-color-border);
+}
+
+.previewControls {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 10px 14px;
+  gap: 2px;
+}
+
+.previewControls > .button {
+  justify-content: flex-start;
+}
+
+.previewLog,
+.previewPath {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.previewLog {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--dt-color-border-row);
+  color: var(--dt-color-text-code);
+  overflow-wrap: anywhere;
+}
+
+.previewFooter {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-top: 1px solid var(--dt-color-border);
+}
+
+.previewPath {
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

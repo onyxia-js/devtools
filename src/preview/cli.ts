@@ -47,10 +47,20 @@ try {
   })
   server.unref()
   write(
-    'routes/index.tsx',
+    'App.tsx',
     `import {PreviewWindow} from '@onyxia-js/devtools/preview/window'
- import {Setup,previews} from '../catalog.js'
- export default function App(){return <PreviewWindow Setup={Setup} previews={previews} endpoint="http://127.0.0.1:${server.port}/${token}"/>}`,
+ import {Setup,previews} from './catalog.js'
+ export default function App({onKeepOnTopChange}:{onKeepOnTopChange?:(pinned:boolean)=>void}){return <PreviewWindow onKeepOnTopChange={onKeepOnTopChange} Setup={Setup} previews={previews} endpoint="http://127.0.0.1:${server.port}/${token}"/>}`,
+  )
+  write('routes/index.tsx', "export {default} from '../App'")
+  write(
+    'routes/index.macos.tsx',
+    `import {useWindow} from 'one/desktop'
+ import App from '../App'
+ export default function DesktopPreview(){
+   const {setLevel}=useWindow()
+   return <App onKeepOnTopChange={pinned=>setLevel(pinned?'floating':'normal')}/>
+ }`,
   )
   write(
     'routes/_desktop.ts',
