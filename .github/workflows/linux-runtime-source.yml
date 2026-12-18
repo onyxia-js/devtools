@@ -60,9 +60,12 @@ jobs:
           if-no-files-found: error
       - name: Install One CLI
         run: |
-          curl -fsSL https://onestack.dev/install.sh -o "$RUNNER_TEMP/install-one.sh"
-          ONE_VERSION=3.11.0 ONE_NO_MODIFY_PATH=1 sh "$RUNNER_TEMP/install-one.sh"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/one-cli"
+          curl -fsSL https://r2.rnxsim.com/one-cli/3.11.0/one-linux-x64 -o "$RUNNER_TEMP/one-cli/one"
+          echo 'a2ac910e405d484a8ff4c0fa07279beeeec6b154fb0c614380a7dbf78d9fc504  '"$RUNNER_TEMP/one-cli/one" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/one-cli/one"
+          test "$("$RUNNER_TEMP/one-cli/one" --version)" = 'one v3.11.0'
+          echo "$RUNNER_TEMP/one-cli" >> "$GITHUB_PATH"
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: one check --target linux

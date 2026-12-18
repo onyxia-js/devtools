@@ -39,9 +39,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - name: Install One CLI
         run: |
-          curl -fsSL https://onestack.dev/install.sh -o "$RUNNER_TEMP/install-one.sh"
-          ONE_VERSION=3.11.0 ONE_NO_MODIFY_PATH=1 sh "$RUNNER_TEMP/install-one.sh"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/one-cli"
+          curl -fsSL https://r2.rnxsim.com/one-cli/3.11.0/one-darwin-arm64 -o "$RUNNER_TEMP/one-cli/one"
+          echo '58537b8cde0f669a95c0b7e742dfcc12a64c899fa38503bf2a63a97c29cb9f88  '"$RUNNER_TEMP/one-cli/one" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/one-cli/one"
+          test "$("$RUNNER_TEMP/one-cli/one" --version)" = 'one v3.11.0'
+          echo "$RUNNER_TEMP/one-cli" >> "$GITHUB_PATH"
       - name: Install Sparkle
         run: |
           curl -fsSL https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz -o "$RUNNER_TEMP/sparkle.tar.xz"
