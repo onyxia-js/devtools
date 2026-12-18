@@ -58,7 +58,7 @@ jobs:
       - name: Install Flatpak tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y desktop-file-utils flatpak flatpak-builder gnupg imagemagick ostree sway mesa-vulkan-drivers
+          sudo apt-get install -y desktop-file-utils faketime flatpak flatpak-builder gnupg imagemagick ostree sway mesa-vulkan-drivers
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak --user install --noninteractive --no-related flathub org.gnome.Sdk//51 org.gnome.Platform//51
           flatpak --user update --noninteractive --no-related --no-deps --commit=a85a0c893626c65b93e03268a8e869fc179315687d179f8d6807660f1cadc23f org.gnome.Sdk//51
@@ -123,7 +123,14 @@ jobs:
           source_epoch="$(git show -s --format=%ct HEAD)"
           source_timestamp="$(date -u -d "@$source_epoch" +%Y-%m-%dT%H:%M:%SZ)"
           flatpak build-export --timestamp="$source_timestamp" "$RUNNER_TEMP/bundle-repo" "$RUNNER_TEMP/flatpak-build"
-          flatpak build-bundle "$RUNNER_TEMP/bundle-repo" "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak" dev.onyxia.Devtools.Experiment
+          # OSTree embeds the current time in the static delta; freeze only bundle generation.
+          bundle_time="$(date -u -d "@$source_epoch" '+%Y-%m-%d %H:%M:%S')"
+          TZ=UTC FAKETIME_DONT_FAKE_MONOTONIC=1 faketime -f "$bundle_time" \
+            flatpak build-bundle "$RUNNER_TEMP/bundle-repo" "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak" dev.onyxia.Devtools.Experiment
+          ostree --repo="$RUNNER_TEMP/bundle-check-repo" init --mode=archive
+          ref=app/dev.onyxia.Devtools.Experiment/x86_64/master
+          flatpak build-import-bundle --ref="$ref" "$RUNNER_TEMP/bundle-check-repo" "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak"
+          test "$(ostree --repo="$RUNNER_TEMP/bundle-check-repo" rev-parse "$ref")" = "$(ostree --repo="$RUNNER_TEMP/bundle-repo" rev-parse "$ref")"
       - name: Record package provenance
         env:
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
