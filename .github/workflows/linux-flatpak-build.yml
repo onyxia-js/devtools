@@ -38,7 +38,7 @@ jobs:
       - name: Install Flatpak tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y desktop-file-utils flatpak flatpak-builder gnupg ostree sway mesa-vulkan-drivers
+          sudo apt-get install -y desktop-file-utils flatpak flatpak-builder gnupg imagemagick ostree sway mesa-vulkan-drivers
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Download experimental app
         env:
@@ -48,6 +48,15 @@ jobs:
           gh run download "$SOURCE_RUN_ID" -n linux-app-from-source -D "$RUNNER_TEMP/archive"
           mkdir _flatpak-payload
           tar -C _flatpak-payload -xzf "$RUNNER_TEMP/archive/onyxia-devtools-linux-x86_64.tar.gz"
+      - name: Prepare Flatpak icon
+        id: icon
+        run: |
+          source_sha="$(sha256sum assets/icon.png | cut -d ' ' -f 1)"
+          magick assets/icon.png -resize 512x512 "$RUNNER_TEMP/flatpak-icon.png"
+          generated_sha="$(sha256sum "$RUNNER_TEMP/flatpak-icon.png" | cut -d ' ' -f 1)"
+          cp "$RUNNER_TEMP/flatpak-icon.png" assets/icon.png
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "generated_sha=$generated_sha" >> "$GITHUB_OUTPUT"
       - name: Build and install experimental package
         run: |
           flatpak-builder --user --install --install-deps-from=flathub --repo="$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" scripts/flatpak/dev.onyxia.Devtools.Experiment.yml
@@ -93,6 +102,8 @@ jobs:
         env:
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          SOURCE_ICON_SHA: ${{ steps.icon.outputs.source_sha }}
+          FLATPAK_ICON_SHA: ${{ steps.icon.outputs.generated_sha }}
         run: |
           digest="$(sha256sum "$RUNNER_TEMP/onyxia-devtools-experiment.flatpak" | cut -d ' ' -f 1)"
           version="$(jq -er '.version' package.json)"
@@ -100,7 +111,8 @@ jobs:
             --arg sourceRunId "$SOURCE_RUN_ID" --arg sourceSha "$SOURCE_SHA" \
             --arg workflowSha "$GITHUB_SHA" --arg buildRunId "$GITHUB_RUN_ID" \
             --arg version "$version" --arg sha256 "$digest" \
-            '{sourceRunId: $sourceRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, version: $version, bundle: "onyxia-devtools-experiment.flatpak", sha256: $sha256}' \
+            --arg sourceIconSha256 "$SOURCE_ICON_SHA" --arg flatpakIconSha256 "$FLATPAK_ICON_SHA" \
+            '{sourceRunId: $sourceRunId, sourceSha: $sourceSha, workflowSha: $workflowSha, buildRunId: $buildRunId, version: $version, bundle: "onyxia-devtools-experiment.flatpak", sha256: $sha256, sourceIconSha256: $sourceIconSha256, flatpakIconSha256: $flatpakIconSha256}' \
             > "$RUNNER_TEMP/flatpak-provenance.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
