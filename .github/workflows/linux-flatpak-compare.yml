@@ -49,6 +49,7 @@ jobs:
             ostree --repo="$RUNNER_TEMP/repo" show "app/dev.onyxia.Devtools.Experiment/x86_64/$label"
             ostree --repo="$RUNNER_TEMP/repo" cat "app/dev.onyxia.Devtools.Experiment/x86_64/$label" /files/manifest.json \
               | jq -S . > "$RUNNER_TEMP/$label-manifest.json"
+            jq '{sdk: .sdk, sdkCommit: .["sdk-commit"], runtime: .runtime, runtimeCommit: .["runtime-commit"], runtimeVersion: .["runtime-version"]}' "$RUNNER_TEMP/$label-manifest.json"
           done
           diff -u "$RUNNER_TEMP/first-manifest.json" "$RUNNER_TEMP/second-manifest.json" || true
           ostree --repo="$RUNNER_TEMP/repo" diff \
