@@ -1,0 +1,94 @@
+name: Test Flatpak on Fedora
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_run_id:
+        description: Successful Linux Flatpak build experiment run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-26.04
+    outputs:
+      source_sha: ${{ steps.resolve.outputs.source_sha }}
+    steps:
+      - name: Resolve tested bundle
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_RUN_ID: ${{ inputs.bundle_run_id }}
+        run: |
+          case "$BUNDLE_RUN_ID" in *[!0-9]*|'') echo 'Run ID must be numeric' >&2; exit 1;; esac
+          run_info="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUNDLE_RUN_ID")"
+          run_sha="$(jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.status == "completed" and .conclusion == "success" and
+              .path == ".github/workflows/linux-flatpak-build.yml" and .head_repository.full_name == $repo) | .head_sha' <<< "$run_info")"
+          gh run download "$BUNDLE_RUN_ID" -R "$GITHUB_REPOSITORY" -n linux-flatpak-experiment -D "$RUNNER_TEMP/bundle"
+          provenance="$RUNNER_TEMP/bundle/flatpak-provenance.json"
+          source_sha="$(jq -er --arg run "$BUNDLE_RUN_ID" --arg sha "$run_sha" '
+            select(.buildRunId == $run and .workflowSha == $sha and .appId == "dev.onyxia.Devtools.Experiment" and
+              (.sourceSha | test("^[a-f0-9]{40}$"))) | .sourceSha' "$provenance")"
+          expected="$(jq -er .sha256 "$provenance")"
+          actual="$(sha256sum "$RUNNER_TEMP/bundle/onyxia-devtools-experiment.flatpak" | cut -d ' ' -f 1)"
+          test "$expected" = "$actual"
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fedora-flatpak-input
+          path: ${{ runner.temp }}/bundle/onyxia-devtools-experiment.flatpak
+          if-no-files-found: error
+  test:
+    needs: resolve
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    container:
+      image: fedora@sha256:53d138f25f6738257c78553d51369b662efc0e0eb1cd1556a2fe0ad5a115be88
+      options: --privileged
+    steps:
+      - name: Install Fedora desktop test dependencies
+        run: |
+          dnf install -y at-spi2-core curl dbus-daemon flatpak git mesa-dri-drivers mesa-vulkan-drivers shadow-utils sway unzip util-linux
+          cat /etc/fedora-release
+          rpm -q flatpak sway mesa-vulkan-drivers
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: fedora-flatpak-input
+          path: fedora-input
+      - name: Prepare non-root test user and One CLI
+        run: |
+          install -m 755 "$(command -v bun)" /usr/local/bin/bun
+          curl -fsSL https://r2.rnxsim.com/one-cli/3.11.0/one-linux-x64 -o /usr/local/bin/one
+          echo 'a2ac910e405d484a8ff4c0fa07279beeeec6b154fb0c614380a7dbf78d9fc504  /usr/local/bin/one' | sha256sum -c -
+          chmod +x /usr/local/bin/one
+          useradd -m devtools-test
+          cp -a "$GITHUB_WORKSPACE/." /home/devtools-test/project
+          chown -R devtools-test:devtools-test /home/devtools-test/project
+      - name: Install and test the packaged viewer
+        run: |
+          runuser -u devtools-test -- env HOME=/home/devtools-test USER=devtools-test PATH=/usr/local/bin:/usr/bin:/bin dbus-run-session -- bash -e -o pipefail <<'SCRIPT'
+          cd "$HOME/project"
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install --noninteractive --bundle fedora-input/onyxia-devtools-experiment.flatpak
+          bun install --frozen-lockfile
+          bun run build
+          mkdir "$HOME/test-tmp"
+          cat > "$HOME/flatpak-test-app" <<'WRAPPER'
+          #!/bin/sh
+          flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
+          WRAPPER
+          chmod +x "$HOME/flatpak-test-app"
+          FLATPAK_USER_DIR="$HOME/.local/share/flatpak" TMPDIR="$HOME/test-tmp" one test --target linux --app "$HOME/flatpak-test-app"
+          SCRIPT
