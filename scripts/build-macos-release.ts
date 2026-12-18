@@ -93,11 +93,17 @@ if (code !== 0) {
   throw new Error(`macOS release build failed with exit code ${code}`)
 }
 
-const info = Bun.spawn(
-  ['plutil', '-extract', 'CFBundleIdentifier', 'raw', '-o', '-', '.one/native/macos/Onyxia DevTools.app/Contents/Info.plist'],
-  { stdout: 'pipe', stderr: 'inherit', stdin: 'ignore' },
-)
-const bundleId = (await new Response(info.stdout).text()).trim()
-if ((await info.exited) !== 0 || bundleId !== MACOS_BUNDLE_ID) {
-  throw new Error('Built macOS app does not have the configured bundle identifier')
+for (const [field, expected] of [
+  ['CFBundleIdentifier', MACOS_BUNDLE_ID!],
+  ['SUFeedURL', feed.href],
+  ['SUPublicEDKey', process.env.ONE_SPARKLE_PUBLIC_KEY!],
+] as const) {
+  const info = Bun.spawn(
+    ['plutil', '-extract', field, 'raw', '-o', '-', '.one/native/macos/Onyxia DevTools.app/Contents/Info.plist'],
+    { stdout: 'pipe', stderr: 'inherit', stdin: 'ignore' },
+  )
+  const value = (await new Response(info.stdout).text()).trim()
+  if ((await info.exited) !== 0 || value !== expected) {
+    throw new Error(`Built macOS app does not have the configured ${field}`)
+  }
 }

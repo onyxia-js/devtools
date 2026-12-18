@@ -37,9 +37,16 @@ test('macOS release validates inputs before invoking One with the mapped version
     await writeFile(join(root, 'sparkle.key'), privateKey.export({ format: 'pem', type: 'pkcs8' }))
     await writeFile(join(bin, 'one'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$TEST_ARGS"\n')
     await chmod(join(bin, 'one'), 0o755)
-    await writeFile(join(bin, 'plutil'), '#!/bin/sh\nprintf "%s\\n" "$TEST_BUNDLE_ID"\n')
+    await writeFile(
+      join(bin, 'plutil'),
+      '#!/bin/sh\ncase "$2" in CFBundleIdentifier) printf "%s\\n" "$TEST_BUNDLE_ID";; SUFeedURL) printf "%s\\n" "$TEST_FEED";; SUPublicEDKey) printf "%s\\n" "$TEST_PUBLIC_KEY";; *) exit 1;; esac\n',
+    )
     await chmod(join(bin, 'plutil'), 0o755)
 
+    const publicKeyBase64 = publicKey
+      .export({ format: 'der', type: 'spki' })
+      .subarray(-32)
+      .toString('base64')
     const env = {
       ...process.env,
       PATH: `${bin}${delimiter}${process.env.PATH}`,
@@ -50,11 +57,10 @@ test('macOS release validates inputs before invoking One with the mapped version
       MACOS_SIGNING_IDENTITY: 'test-identity',
       MACOS_BUNDLE_ID: 'dev.onyxia.Devtools.Candidate',
       TEST_BUNDLE_ID: 'dev.onyxia.Devtools.Candidate',
+      TEST_FEED: 'https://example.test/updates/appcast.xml',
+      TEST_PUBLIC_KEY: publicKeyBase64,
       ONE_SPARKLE_DIR: sparkle,
-      ONE_SPARKLE_PUBLIC_KEY: publicKey
-        .export({ format: 'der', type: 'spki' })
-        .subarray(-32)
-        .toString('base64'),
+      ONE_SPARKLE_PUBLIC_KEY: publicKeyBase64,
       ONE_SPARKLE_PRIVATE_KEY_FILE: join(root, 'sparkle.key'),
       APPLE_API_KEY_FILE: join(root, 'apple.key'),
       APPLE_API_KEY: 'test-key-id',
@@ -114,6 +120,16 @@ test('macOS release validates inputs before invoking One with the mapped version
     const wrongId = run({ TEST_BUNDLE_ID: 'dev.onyxia.Devtools.Other' })
 
     expect(await wrongId.exited).not.toBe(0)
+    await rm(output)
+
+    const wrongFeed = run({ TEST_FEED: 'https://other.test/appcast.xml' })
+
+    expect(await wrongFeed.exited).not.toBe(0)
+    await rm(output)
+
+    const wrongEmbeddedKey = run({ TEST_PUBLIC_KEY: otherKey })
+
+    expect(await wrongEmbeddedKey.exited).not.toBe(0)
     await rm(output)
     await rm(join(sparkle, 'Sparkle.framework/Versions/Current/Autoupdate'))
 

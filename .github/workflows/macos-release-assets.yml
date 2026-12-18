@@ -25,6 +25,8 @@ jobs:
       RELEASE_TAG: ${{ inputs.release_tag }}
       BUILD_RUN_ID: ${{ inputs.build_run_id }}
       MACOS_BUNDLE_ID: ${{ vars.MACOS_BUNDLE_ID }}
+      MACOS_UPDATE_FEED: ${{ vars.MACOS_UPDATE_FEED }}
+      SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -54,13 +56,18 @@ jobs:
           WORKFLOW_SHA: ${{ steps.release.outputs.workflow_sha }}
         run: |
           gh run download "$BUILD_RUN_ID" -n "macos-release-$BUILD_RUN_ID" -D "$RUNNER_TEMP/mac-release"
-          result="$(bun scripts/verify-macos-artifact.ts "$RUNNER_TEMP/mac-release" "$RELEASE_TAG" "$SOURCE_SHA" "$WORKFLOW_SHA" "$BUILD_RUN_ID" "$MACOS_BUNDLE_ID")"
+          result="$(bun scripts/verify-macos-artifact.ts "$RUNNER_TEMP/mac-release" "$RELEASE_TAG" "$SOURCE_SHA" "$WORKFLOW_SHA" "$BUILD_RUN_ID" "$MACOS_BUNDLE_ID" "$MACOS_UPDATE_FEED" "$SPARKLE_PUBLIC_KEY")"
           image="$(printf '%s' "$result" | jq -er '.image')"
           echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Verify hosted Sparkle feed and download
+        run: bun scripts/verify-hosted-macos-feed.ts "$RUNNER_TEMP/mac-release" "$MACOS_UPDATE_FEED" "$SPARKLE_PUBLIC_KEY"
       - name: Attach assets to GitHub release
         env:
           IMAGE: ${{ steps.artifact.outputs.image }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
         run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_SHA"
+          gh release view --json tagName,isDraft -- "$RELEASE_TAG" | jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' >/dev/null
           gh release view --json assets --jq '.assets[].name' -- "$RELEASE_TAG" > "$RUNNER_TEMP/existing-assets"
           for name in "$IMAGE" appcast.xml macos-provenance.json; do
             if grep -Fx -- "$name" "$RUNNER_TEMP/existing-assets"; then

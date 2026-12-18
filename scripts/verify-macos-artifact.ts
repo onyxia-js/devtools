@@ -16,7 +16,7 @@ async function sha256(path: string) {
 
 export async function verifyMacArtifact(
   directory: string,
-  expected: { tag: string; sourceSha: string; workflowSha: string; runId: string; bundleId: string },
+  expected: { tag: string; sourceSha: string; workflowSha: string; runId: string; bundleId: string; feedUrl: string; publicKey: string },
 ) {
   const record: unknown = JSON.parse(await readFile(join(directory, 'provenance.json'), 'utf8'))
 
@@ -33,6 +33,8 @@ export async function verifyMacArtifact(
     buildNumber,
     version,
     bundleId,
+    feedUrl,
+    sparklePublicKey,
     image,
     imageSha256,
     appcastSha256,
@@ -48,6 +50,9 @@ export async function verifyMacArtifact(
     typeof bundleId !== 'string' ||
     bundleId.length > 255 ||
     !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundleId) ||
+    typeof feedUrl !== 'string' ||
+    typeof sparklePublicKey !== 'string' ||
+    !/^[A-Za-z0-9+/]{43}=$/.test(sparklePublicKey) ||
     typeof image !== 'string' ||
     typeof imageSha256 !== 'string' ||
     typeof appcastSha256 !== 'string' ||
@@ -68,7 +73,9 @@ export async function verifyMacArtifact(
     sourceSha !== expected.sourceSha ||
     workflowSha !== expected.workflowSha ||
     buildRunId !== expected.runId ||
-    bundleId !== expected.bundleId
+    bundleId !== expected.bundleId ||
+    feedUrl !== expected.feedUrl ||
+    sparklePublicKey !== expected.publicKey
   ) {
     throw new Error('Artifact does not match the release tag, commits, or build run')
   }
@@ -94,13 +101,13 @@ export async function verifyMacArtifact(
 }
 
 if (import.meta.main) {
-  const [directory, tag, sourceSha, workflowSha, runId, bundleId] = process.argv.slice(2)
+  const [directory, tag, sourceSha, workflowSha, runId, bundleId, feedUrl, publicKey] = process.argv.slice(2)
 
-  if (!directory || !tag || !sourceSha || !workflowSha || !runId || !bundleId) {
-    throw new Error('Expected directory, tag, source commit, workflow commit, run ID, and bundle ID')
+  if (!directory || !tag || !sourceSha || !workflowSha || !runId || !bundleId || !feedUrl || !publicKey) {
+    throw new Error('Expected directory, release, commits, run, bundle ID, feed URL, and public key')
   }
 
   console.log(
-    JSON.stringify(await verifyMacArtifact(directory, { tag, sourceSha, workflowSha, runId, bundleId })),
+    JSON.stringify(await verifyMacArtifact(directory, { tag, sourceSha, workflowSha, runId, bundleId, feedUrl, publicKey })),
   )
 }
