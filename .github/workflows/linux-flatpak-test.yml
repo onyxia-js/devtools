@@ -38,7 +38,7 @@ jobs:
           mkdir "$RUNNER_TEMP/flatpak-test-tmp"
           cat > "$RUNNER_TEMP/flatpak-test-app" <<'EOF'
           #!/bin/sh
-          strace -f -e trace=process,memory,signal,io_uring_setup,prctl,seccomp,arch_prctl,uname,rseq,sched_getaffinity -o "$TMPDIR/flatpak-trace-$$" flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
+          strace -f -e trace='!read,write,readv,writev,sendto,recvfrom,sendmsg,recvmsg,getrandom' -o "$TMPDIR/flatpak-trace-$$" flatpak run --verbose --filesystem="$TMPDIR" --unset-env=VK_DRIVER_FILES dev.onyxia.Devtools.Experiment "$@"
           status=$?
           if [ "$status" -ne 0 ]; then tail -n 80 "$TMPDIR/flatpak-trace-$$" >&2; fi
           echo "Flatpak launcher exited with status $status" >&2
