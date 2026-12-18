@@ -63,7 +63,7 @@ jobs:
           flatpak --user install --noninteractive --bundle "$RUNNER_TEMP/with-updates.flatpak"
           remote="$(flatpak --user info --show-origin dev.onyxia.Devtools.Experiment)"
           test "$(ostree --repo="$HOME/.local/share/flatpak/repo" remote show-url "$remote")" = http://127.0.0.1:18765
-          test "$(ostree --repo="$HOME/.local/share/flatpak/repo" config get "remote.$remote.gpg-verify")" = true
+          test "$(ostree --repo="$HOME/.local/share/flatpak/repo" config get "remote \"$remote\".gpg-verify")" = true
           before="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
           installed="$(flatpak --user info --show-location dev.onyxia.Devtools.Experiment)"
           mkdir "$RUNNER_TEMP/build"
