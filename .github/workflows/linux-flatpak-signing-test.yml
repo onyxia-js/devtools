@@ -18,7 +18,7 @@ jobs:
       - name: Install Flatpak tools and runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak gnupg ruby
+          sudo apt-get install -y flatpak gnupg ostree ruby
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak --user install --noninteractive -y flathub org.gnome.Platform//51
       - name: Prepare a build directory from the tested bundle

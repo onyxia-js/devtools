@@ -38,7 +38,7 @@ jobs:
       - name: Install Flatpak tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y desktop-file-utils flatpak flatpak-builder gnupg sway mesa-vulkan-drivers
+          sudo apt-get install -y desktop-file-utils flatpak flatpak-builder gnupg ostree sway mesa-vulkan-drivers
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Download experimental app
         env:
@@ -140,6 +140,10 @@ jobs:
           flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment
           test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-update
           signed_commit="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
+          ostree --repo="$RUNNER_TEMP/verification-repo" init --mode=archive
+          ostree --repo="$RUNNER_TEMP/verification-repo" remote add --set=gpg-verify=true --gpg-import="$RUNNER_TEMP/flatpak-test-public.gpg" onyxia-trusted "file://$RUNNER_TEMP/flatpak-repo"
+          ref='app/dev.onyxia.Devtools.Experiment/x86_64/master'
+          ostree --repo="$RUNNER_TEMP/verification-repo" pull --untrusted --commit-metadata-only onyxia-trusted "$ref@$signed_commit"
           printf '%s\n' unsigned-update > "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools/update-probe"
           unsigned_commit="$(flatpak build-export "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build" | awk '/^Commit:/ { print $2 }')"
           if [ -z "$unsigned_commit" ] || [ "$unsigned_commit" = "$signed_commit" ]; then
@@ -149,9 +153,14 @@ jobs:
           flatpak build-update-repo "$RUNNER_TEMP/flatpak-repo"
           flatpak --user remote-add --no-gpg-verify onyxia-inspection "$RUNNER_TEMP/flatpak-repo"
           test "$(flatpak --user remote-info --show-commit onyxia-inspection dev.onyxia.Devtools.Experiment)" = "$unsigned_commit"
+          if ostree --repo="$RUNNER_TEMP/verification-repo" pull --untrusted --commit-metadata-only onyxia-trusted "$ref@$unsigned_commit" > "$RUNNER_TEMP/unsigned-signature.log" 2>&1; then
+            echo 'Unsigned commit passed GPG verification' >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/unsigned-signature.log"
+          grep -Ei 'gpg|signature|verification' "$RUNNER_TEMP/unsigned-signature.log"
           # A skipped remote can still yield exit status zero; inspect the installed commit and error.
           flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment > "$RUNNER_TEMP/unsigned-update.log" 2>&1 || true
           cat "$RUNNER_TEMP/unsigned-update.log"
           test "$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)" = "$signed_commit"
-          grep -Ei 'gpg|signature|verification|not signed' "$RUNNER_TEMP/unsigned-update.log"
           test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-update
