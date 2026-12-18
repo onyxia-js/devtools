@@ -2,10 +2,10 @@ import { File, FileQueryInfoFlags } from 'one/linux/Gio'
 import { get_home_dir, getenv } from 'one/linux/GLib'
 import { type DiscoveryRecord, isDiscoveryRecord, protocolVersion } from '../protocol.js'
 import { useLiveConnection as useConnection } from './live-client.js'
+import { linuxCachePath } from './linux-cache-path.js'
 
 function linuxDiscoveryRecords(): DiscoveryRecord[] {
-  const cache = getenv('XDG_CACHE_HOME')
-  const base = cache?.startsWith('/') ? cache : `${get_home_dir()}/.cache`
+  const base = linuxCachePath(get_home_dir(), getenv('XDG_CACHE_HOME'), getenv('FLATPAK_ID'), getenv('HOST_XDG_CACHE_HOME'))
   const directory = File.new_for_path(`${base.replace(/\/$/, '')}/onyxia-devtools/v${protocolVersion}`)
   const records: DiscoveryRecord[] = []
 
