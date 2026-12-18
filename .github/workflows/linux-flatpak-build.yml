@@ -38,7 +38,7 @@ jobs:
       - name: Install Flatpak tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y desktop-file-utils flatpak flatpak-builder sway mesa-vulkan-drivers
+          sudo apt-get install -y desktop-file-utils flatpak flatpak-builder gnupg sway mesa-vulkan-drivers
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Download experimental app
         env:
@@ -121,3 +121,28 @@ jobs:
           after="$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)"
           test "$before" != "$after"
           test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = updated
+      - name: Test signed repository updates
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/flatpak-test-gpg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Flatpak CI test <flatpak-test@example.invalid>' rsa2048 sign 1d
+          key="$(gpg --batch --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test -n "$key"
+          gpg --batch --export "$key" > "$RUNNER_TEMP/flatpak-test-public.gpg"
+          flatpak build-export --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build"
+          flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$RUNNER_TEMP/flatpak-repo"
+          flatpak --user remote-add --gpg-import="$RUNNER_TEMP/flatpak-test-public.gpg" onyxia-signed "$RUNNER_TEMP/flatpak-repo"
+          flatpak --user install --noninteractive -y --reinstall onyxia-signed dev.onyxia.Devtools.Experiment
+          test "$(flatpak --user info --show-origin dev.onyxia.Devtools.Experiment)" = onyxia-signed
+          printf '%s\n' signed-update > "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools/update-probe"
+          flatpak build-export --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build"
+          flatpak build-update-repo --gpg-sign="$key" --gpg-homedir="$GNUPGHOME" "$RUNNER_TEMP/flatpak-repo"
+          flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment
+          test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-update
+          printf '%s\n' unsigned-update > "$RUNNER_TEMP/flatpak-build/files/share/onyxia-devtools/update-probe"
+          flatpak build-export "$RUNNER_TEMP/flatpak-repo" "$RUNNER_TEMP/flatpak-build"
+          if flatpak --user update --noninteractive -y dev.onyxia.Devtools.Experiment; then
+            echo 'Unsigned update was unexpectedly accepted' >&2
+            exit 1
+          fi
+          test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-update
