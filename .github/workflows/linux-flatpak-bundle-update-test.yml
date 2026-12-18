@@ -90,6 +90,12 @@ jobs:
           done
           curl -fsS "$url/summary" -o /dev/null
           initial_commit="$(ostree --repo="$RUNNER_TEMP/staged/repo" rev-parse app/dev.onyxia.Devtools.Experiment/x86_64/master)"
+          scripts/mirror-flatpak-repository.sh "$url" "$RUNNER_TEMP/staged/public.gpg" dev.onyxia.Devtools.Experiment master "$key" "$RUNNER_TEMP/mirrored" --test-loopback
+          test "$(ostree --repo="$RUNNER_TEMP/mirrored/repo" rev-parse app/dev.onyxia.Devtools.Experiment/x86_64/master)" = "$initial_commit"
+          if scripts/mirror-flatpak-repository.sh http://example.invalid "$RUNNER_TEMP/staged/public.gpg" dev.onyxia.Devtools.Experiment master "$key" "$RUNNER_TEMP/invalid-mirror" --test-loopback; then
+            echo 'Non-loopback mirror URL was accepted' >&2
+            exit 1
+          fi
           scripts/verify-flatpak-distribution.sh "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment "$url" "$key" "$initial_commit" --test-loopback
           if scripts/verify-flatpak-distribution.sh "$RUNNER_TEMP/staged" dev.onyxia.Devtools.Experiment "$url" 0000000000000000000000000000000000000000 "$initial_commit" --test-loopback; then
             echo 'Incorrect verification key was accepted' >&2
@@ -121,7 +127,7 @@ jobs:
             echo 'Changed signing key was accepted' >&2
             exit 1
           fi
-          scripts/stage-flatpak-update.sh "$RUNNER_TEMP/previous" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/next-staged" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback
+          scripts/stage-flatpak-update.sh "$RUNNER_TEMP/mirrored" "$RUNNER_TEMP/next.flatpak" "$RUNNER_TEMP/next-staged" dev.onyxia.Devtools.Experiment master "$url" "$key" --test-loopback
           ref=app/dev.onyxia.Devtools.Experiment/x86_64/master
           test "$(ostree --repo="$RUNNER_TEMP/previous/repo" rev-parse "$ref")" = "$before"
           ostree --repo="$RUNNER_TEMP/next-staged/repo" show "$before" >/dev/null
@@ -147,3 +153,7 @@ jobs:
           grep -Ei 'gpg|signature|verification' "$RUNNER_TEMP/unsigned-update.log"
           test "$(flatpak --user info --show-commit dev.onyxia.Devtools.Experiment)" = "$after"
           test "$(flatpak run --command=cat dev.onyxia.Devtools.Experiment /app/share/onyxia-devtools/update-probe)" = signed-network-update
+          if scripts/mirror-flatpak-repository.sh "$url" "$RUNNER_TEMP/staged/public.gpg" dev.onyxia.Devtools.Experiment master "$key" "$RUNNER_TEMP/unsigned-mirror" --test-loopback; then
+            echo 'Unsigned hosted revision was accepted for mirroring' >&2
+            exit 1
+          fi

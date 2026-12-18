@@ -11,8 +11,18 @@ on:
         description: Successful Linux Flatpak build experiment run ID
         required: true
         type: string
+      release_kind:
+        description: Whether to stage the first release or update an existing repository
+        required: true
+        type: choice
+        default: select
+        options:
+          - select
+          - initial
+          - update-from-host
+          - update-from-artifact
       previous_stage_run_id:
-        description: Previous successful Prepare Linux release run ID (empty for the first release)
+        description: Previous successful staging run ID (required only for update-from-artifact)
         required: false
         type: string
 
@@ -29,6 +39,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.release_tag }}
       FLATPAK_RUN_ID: ${{ inputs.flatpak_run_id }}
       PREVIOUS_RUN_ID: ${{ inputs.previous_stage_run_id }}
+      RELEASE_KIND: ${{ inputs.release_kind }}
       APP_ID: ${{ vars.LINUX_FLATPAK_APP_ID }}
       UPDATE_URL: ${{ vars.LINUX_FLATPAK_UPDATE_URL }}
       SIGNING_FINGERPRINT: ${{ vars.LINUX_FLATPAK_SIGNING_FINGERPRINT }}
@@ -46,6 +57,11 @@ jobs:
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo 'Invalid release tag' >&2; exit 1
           fi
+          case "$RELEASE_KIND" in
+            initial|update-from-host) test -z "$PREVIOUS_RUN_ID" || { echo 'Previous run ID is only for update-from-artifact' >&2; exit 1; } ;;
+            update-from-artifact) case "$PREVIOUS_RUN_ID" in *[!0-9]*|'') echo 'Previous stage run ID must be numeric' >&2; exit 1;; esac ;;
+            *) echo 'Select a release kind' >&2; exit 1 ;;
+          esac
           test -n "$APP_ID" && test -n "$UPDATE_URL" && test -n "$SIGNING_FINGERPRINT"
           gh release view --json tagName,isDraft -- "$RELEASE_TAG" | jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' >/dev/null
           source_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)"
@@ -66,7 +82,7 @@ jobs:
           echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
           echo "version=$(jq -er .version <<< "$result")" >> "$GITHUB_OUTPUT"
       - name: Restore previous staged repository
-        if: ${{ inputs.previous_stage_run_id != '' }}
+        if: ${{ inputs.release_kind == 'update-from-artifact' }}
         run: |
           case "$PREVIOUS_RUN_ID" in *[!0-9]*|'') echo 'Previous stage run ID must be numeric' >&2; exit 1;; esac
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIOUS_RUN_ID" | jq -e --arg repo "$GITHUB_REPOSITORY" '
@@ -97,7 +113,12 @@ jobs:
           printf '%s' "$PRIVATE_KEY_BASE64" | base64 -d | gpg --batch --import
           gpg --batch --list-secret-keys "$SIGNING_FINGERPRINT" >/dev/null
           bundle="$RUNNER_TEMP/flatpak-input/onyxia-devtools-experiment.flatpak"
-          if [ -n "$PREVIOUS_RUN_ID" ]; then
+          if [ "$RELEASE_KIND" = update-from-host ]; then
+            gpg --batch --export "$SIGNING_FINGERPRINT" > "$RUNNER_TEMP/host-public.gpg"
+            test -s "$RUNNER_TEMP/host-public.gpg"
+            scripts/mirror-flatpak-repository.sh "$UPDATE_URL" "$RUNNER_TEMP/host-public.gpg" "$APP_ID" master "$SIGNING_FINGERPRINT" "$RUNNER_TEMP/previous"
+          fi
+          if [ "$RELEASE_KIND" != initial ]; then
             scripts/stage-flatpak-update.sh "$RUNNER_TEMP/previous" "$bundle" "$RUNNER_TEMP/staged" "$APP_ID" master "$UPDATE_URL" "$SIGNING_FINGERPRINT"
           else
             scripts/prepare-flatpak-repository.sh "$bundle" "$RUNNER_TEMP/staged" "$APP_ID" master "$UPDATE_URL" "$SIGNING_FINGERPRINT"
@@ -117,10 +138,10 @@ jobs:
           key_sha="$(sha256sum "$RUNNER_TEMP/release-output/public.gpg" | cut -d ' ' -f 1)"
           ostree_commit="$(ostree --repo="$RUNNER_TEMP/staged/repo" rev-parse "app/$APP_ID/x86_64/master")"
           jq -n --arg tag "$RELEASE_TAG" --arg sourceSha "$SOURCE_SHA" --arg workflowSha "$GITHUB_SHA" \
-            --arg buildRunId "$GITHUB_RUN_ID" --arg flatpakRunId "$FLATPAK_RUN_ID" --arg previousRunId "$PREVIOUS_RUN_ID" \
+            --arg buildRunId "$GITHUB_RUN_ID" --arg flatpakRunId "$FLATPAK_RUN_ID" --arg previousRunId "$PREVIOUS_RUN_ID" --arg releaseKind "$RELEASE_KIND" \
             --arg version "$VERSION" --arg appId "$APP_ID" --arg updateUrl "$UPDATE_URL" --arg signingFingerprint "$SIGNING_FINGERPRINT" \
             --arg bundle "$image" --arg bundleSha256 "$bundle_sha" --arg repositorySha256 "$repo_sha" --arg publicKeySha256 "$key_sha" --arg ostreeCommit "$ostree_commit" \
-            '{tag:$tag, sourceSha:$sourceSha, workflowSha:$workflowSha, buildRunId:$buildRunId, flatpakRunId:$flatpakRunId, previousRunId:$previousRunId, version:$version, appId:$appId, updateUrl:$updateUrl, signingFingerprint:$signingFingerprint, bundle:$bundle, bundleSha256:$bundleSha256, repositorySha256:$repositorySha256, publicKeySha256:$publicKeySha256, ostreeCommit:$ostreeCommit}' \
+            '{tag:$tag, sourceSha:$sourceSha, workflowSha:$workflowSha, buildRunId:$buildRunId, flatpakRunId:$flatpakRunId, previousRunId:$previousRunId, releaseKind:$releaseKind, version:$version, appId:$appId, updateUrl:$updateUrl, signingFingerprint:$signingFingerprint, bundle:$bundle, bundleSha256:$bundleSha256, repositorySha256:$repositorySha256, publicKeySha256:$publicKeySha256, ostreeCommit:$ostreeCommit}' \
             > "$RUNNER_TEMP/release-output/provenance.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
