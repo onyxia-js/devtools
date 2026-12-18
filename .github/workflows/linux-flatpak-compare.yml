@@ -47,7 +47,10 @@ jobs:
             flatpak build-import-bundle --ref="app/dev.onyxia.Devtools.Experiment/x86_64/$label" \
               "$RUNNER_TEMP/repo" "$RUNNER_TEMP/$label/onyxia-devtools-experiment.flatpak"
             ostree --repo="$RUNNER_TEMP/repo" show "app/dev.onyxia.Devtools.Experiment/x86_64/$label"
+            ostree --repo="$RUNNER_TEMP/repo" cat "app/dev.onyxia.Devtools.Experiment/x86_64/$label" /files/manifest.json \
+              | jq -S . > "$RUNNER_TEMP/$label-manifest.json"
           done
+          diff -u "$RUNNER_TEMP/first-manifest.json" "$RUNNER_TEMP/second-manifest.json" || true
           ostree --repo="$RUNNER_TEMP/repo" diff \
             app/dev.onyxia.Devtools.Experiment/x86_64/first \
             app/dev.onyxia.Devtools.Experiment/x86_64/second
