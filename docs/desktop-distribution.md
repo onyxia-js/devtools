@@ -6,6 +6,8 @@ The desktop release process is under development. Do not distribute its output u
 
 `Desktop build check` is a manually triggered workflow for Linux x86_64 and macOS Apple Silicon. Its macOS build and native tests passed; the saved build is ad hoc signed and is not a distribution build. The published One 3.11.0 runtime does not include Linux build support, so its Linux job cannot currently complete. A separate source-build experiment and app test use an Ubuntu 26.04 runner, headless Wayland, Sway, and Mesa's software Vulkan driver. The Linux app started, discovered a local relay, invoked an action, and received a successful result in [run 50237325430](https://github.com/onyxia-js/devtools/actions/runs/50237325430). A successful headless test should be followed by installation and a live-session test in a supported desktop environment.
 
+The current One macOS target requires Apple Silicon and macOS 26.0 or later. The tested Linux path is x86_64 on Wayland. Intel Mac and Linux ARM64 builds have not been established; do not advertise those platforms as supported.
+
 ## macOS release build
 
 `Prepare macOS release` accepts a version tag present in the repository. The tag must equal `v` followed by the checked-out package version. Its numeric `MAJOR.MINOR.PATCH` portion becomes the macOS marketing version; the GitHub workflow run number becomes the build number. Re-runs are rejected because they reuse that number; start a new run instead. Keep this workflow's numbering continuous when changing release infrastructure, and do not distribute older builds after newer ones.
