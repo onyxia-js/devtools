@@ -23,6 +23,8 @@ jobs:
           path: one-source
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
       - name: Isolate One source from the app
         run: mv one-source "$RUNNER_TEMP/one-source"
       - name: Install build dependencies
@@ -34,7 +36,8 @@ jobs:
       - name: Check One engine compatibility
         working-directory: ${{ runner.temp }}/one-source/source
         run: |
-          bun install
+          cp "$GITHUB_WORKSPACE/scripts/locks/one-3.11.0.bun.lock" bun.lock
+          bun install --frozen-lockfile
           # shellcheck disable=SC2016
           bun -e 'import { bunEngineRoot } from "./packages/peach-engine/core-abi/desktop/bun-engine"; const root = await bunEngineRoot("linux/x64"); const result = Bun.spawnSync([`${root}/bun`, "--version"], { stdout: "inherit", stderr: "inherit" }); if (result.exitCode !== 0) process.exit(result.exitCode || 1)'
       - name: Prepare pinned Skia source
