@@ -2,6 +2,8 @@
 
 The desktop release process is under development. Do not distribute its output until the applicable signing, installation, and update checks have passed.
 
+The [v0.1.0-beta.0 GitHub prerelease](https://github.com/onyxia-js/devtools/releases/tag/v0.1.0-beta.0) points to the commit recorded by the existing npm package. That commit predates the Linux viewer and desktop release scripts, so desktop artifacts must use a later release tag containing those changes. The release-PR workflow requires the `RELEASE_PLEASE_TOKEN` Actions secret, which is not configured.
+
 ## Build checks
 
 `Desktop build check` is a manually triggered workflow for Linux x86_64 and macOS Apple Silicon. Its macOS build and native tests passed; the saved build is ad hoc signed and is not a distribution build. The published One 3.11.0 runtime does not include Linux build support, so its Linux job cannot currently complete. A separate source-build experiment and app test use an Ubuntu 26.04 runner, headless Wayland, Sway, and Mesa's software Vulkan driver. The Linux app started, discovered a local relay, invoked an action, and received a successful result in [run 50237325430](https://github.com/onyxia-js/devtools/actions/runs/50237325430). A successful headless test should be followed by installation and a live-session test in a supported desktop environment.
