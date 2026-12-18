@@ -119,8 +119,9 @@ test(
       }
 
       expect((await app.getByText('Relay Test').count()) > 0).toEqual(true)
-      await expect(app.getByRole('radio', { name: 'Tweaks' })).toExist()
-      await app.getByRole('radio', { name: 'Actions' }).tap()
+      const panelRole = process.platform === 'linux' ? 'tab' : 'radio'
+      await expect(app.getByRole(panelRole, { name: 'Tweaks' })).toExist()
+      await app.getByRole(panelRole, { name: 'Actions' }).tap()
       await app.getByRole('button', { name: 'Run Test action, Run' }).tap()
 
       const received = await Promise.race([
