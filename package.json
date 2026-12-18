@@ -53,6 +53,10 @@
       "types": "./dist/ui/LiveDevtools.macos.d.ts",
       "default": "./dist/ui/LiveDevtools.macos.js"
     },
+    "./ui/linux": {
+      "types": "./dist/ui/LiveDevtools.linux.d.ts",
+      "default": "./dist/ui/LiveDevtools.linux.js"
+    },
     "./protocol": {
       "types": "./dist/protocol.d.ts",
       "default": "./dist/protocol.js"

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import sandboxConfig from '../sandbox/one.config.ts'
 import { startDevtoolsRelay } from '@onyxia-js/devtools/relay'
 import { protocolVersion, type DiscoveryRecord } from '@onyxia-js/devtools/protocol'
+import { linuxDiscoveryDirectory } from '../src/ui/discovery.linux.ts'
 
 const sandboxDirectory = fileURLToPath(new URL('../sandbox/', import.meta.url))
 
@@ -71,7 +72,10 @@ export async function startDevtoolsSandbox() {
     relay = runningRelay
 
     const instanceId = crypto.randomUUID()
-    const directory = join(homedir(), 'Library', 'Caches', 'onyxia-devtools', `v${protocolVersion}`)
+    const directory =
+      process.platform === 'linux'
+        ? linuxDiscoveryDirectory()
+        : join(homedir(), 'Library', 'Caches', 'onyxia-devtools', `v${protocolVersion}`)
 
     await mkdir(directory, { recursive: true, mode: 0o700 })
 
@@ -183,16 +187,19 @@ async function main() {
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    const open = Bun.spawn(['open', sandbox.pairURL()], {
-      stdout: 'ignore',
-      stderr: 'ignore',
-    })
+    const open = Bun.spawn(
+      [process.platform === 'linux' ? 'xdg-open' : 'open', sandbox.pairURL()],
+      {
+        stdout: 'ignore',
+        stderr: 'ignore',
+      },
+    )
 
     if (await open.exited) {
       throw new Error('Could not open the sandbox in a browser.')
     }
 
-    console.log('DevTools relay is running. Open the Onyxia DevTools macOS app to connect.')
+    console.log('DevTools relay is running. Open the Onyxia DevTools desktop app to connect.')
 
     await sandbox.exited
   } finally {
