@@ -1,10 +1,10 @@
 # Desktop distribution preparation
 
-The desktop release process is under development. The workflows described here have not yet been verified on GitHub Actions. Do not distribute their output until the native tests, signing, notarization, and update checks have passed.
+The desktop release process is under development. Do not distribute its output until the applicable signing, installation, and update checks have passed.
 
 ## Build checks
 
-`Desktop build check` is a manually triggered workflow that builds and tests on Linux x86_64 and macOS Apple Silicon. It saves the results as workflow artifacts for inspection; the macOS build is ad hoc signed and is not a distribution build. Linux testing uses One's headless Wayland runner, Sway, and Mesa's software Vulkan driver. A successful workflow should be followed by an installation and live-session test in a supported desktop environment.
+`Desktop build check` is a manually triggered workflow for Linux x86_64 and macOS Apple Silicon. Its macOS build and native tests passed; the saved build is ad hoc signed and is not a distribution build. The published One 3.11.0 runtime does not include Linux build support, so its Linux job cannot currently complete. A separate source-build experiment and app test use an Ubuntu 26.04 runner, headless Wayland, Sway, and Mesa's software Vulkan driver. The Linux app started, discovered a local relay, invoked an action, and received a successful result in [run 50237325430](https://github.com/onyxia-js/devtools/actions/runs/50237325430). A successful headless test should be followed by installation and a live-session test in a supported desktop environment.
 
 ## macOS release build
 
@@ -35,4 +35,6 @@ The update host must serve `appcast.xml` at the configured feed URL and each gen
 
 ## Linux distribution
 
-The proposed build check archives One's Linux output, including its launcher. It is not yet a verified Linux release package or update mechanism. The Linux viewer and relay connection must pass on native x86_64 first; then verify the archive in a supported Wayland environment with GTK, libadwaita, and Vulkan, and choose and validate an update mechanism such as a Flatpak repository.
+The experimental app artifact is an Actions artifact, not a release package. The source-build experiment requires Ubuntu 26.04 because One's bundled engine requires glibc 2.43; the artifact's compatibility with other distributions has not been established. The runtime is built from pinned One and Skia revisions, but One's source install is not locked, so the build is not yet reproducible. The app test currently downloads a runtime from a specific Actions run, whose artifact will expire; it is not a durable release dependency.
+
+Before release, establish a reproducible runtime build and a package that preserves executable permissions, then test installation, relay access, and updates in supported Wayland environments. A Flatpak repository is a candidate for distributing dependencies and updates, but its runtime version, sandbox access to the discovery directory and loopback relay, and update behavior must be verified before choosing it.
