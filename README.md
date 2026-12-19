@@ -1,12 +1,21 @@
-# Onyxia DevTools app
+# Onyxia DevTools
 
-The macOS viewer, web preview, and Bun package for inspecting One apps. The desktop app uses the public `@onyxia-js/devtools/ui/macos` entry point.
+Onyxia DevTools is a desktop app for inspecting and debugging One apps. View logs, inspect styles, trigger actions, and adjust app settings in real time.
 
-Desktop distribution preparation and release prerequisites are described in [desktop distribution](https://github.com/onyxia-js/devtools/blob/main/docs/desktop-distribution.md).
+## Platform support
+
+- **macOS** — Run the desktop app on Apple Silicon with macOS 26 or later.
+- **Linux** — The experimental viewer requires a source build of One. It has been tested on x86_64 with Wayland.
+- **Web** — The browser preview shows the DevTools interface with sample data. For live inspection, pair the desktop app with the [web sandbox](#connect-a-sandbox).
+- **iOS and Android** — The native sandboxes run without DevTools pairing.
+
+See [desktop distribution](docs/desktop-distribution.md) for build checks and release prerequisites.
 
 ## Use the package
 
-Migrate imports from `onyxia/devtools` to `@onyxia-js/devtools`, keeping each suffix. Build a local package with `bun install --frozen-lockfile` and `bun pm pack`. Install the resulting tarball in the consuming app alongside One and Onyxia.
+Install `@onyxia-js/devtools` alongside One and Onyxia in the app you want to inspect. To build the package locally, run `bun install --frozen-lockfile` and `bun pm pack` in this checkout, then install the resulting tarball in your app.
+
+If you're migrating from `onyxia/devtools`, replace that prefix with `@onyxia-js/devtools` and keep each import suffix.
 
 Use the [plugin](src/README.md) to select [workspace](src/workspace/README.md) and [Styles](src/styles/README.md) contributions. In the inspected app, enable instrumentation and connect the [bridge](src/bridge/README.md). For element picking, add the [web inspector](src/bridge/web/README.md).
 
@@ -32,6 +41,10 @@ import { devtoolsPlugin } from '@onyxia-js/devtools'
 
 const viewer = devtoolsPlugin({ panels: ['@onyxia-js/devtools/workspace', '@onyxia-js/devtools/styles'] })
 ```
+
+## Architecture
+
+The inspected app sends data through the bridge to a local Bun relay. The relay connects the app to the desktop viewer and forwards commands back to the app. The macOS and Linux viewers use the package's public `@onyxia-js/devtools/ui/macos` and `@onyxia-js/devtools/ui/linux` entry points, respectively.
 
 The [sandbox launcher](scripts/devtools-sandbox.ts) demonstrates pairing. The Bun relay scopes tickets to the inspected origin. Keep the panel grant private. Discovery records and messages must match the current protocol version.
 
@@ -89,7 +102,7 @@ bun run sandbox --target ios-simulator
 bun run sandbox --target android
 ```
 
-Both targets launch native apps. `ios-simulator` uses the configured iPhone 18 Pro simulator and supports live reload. `android` builds a debug APK, installs it with ADB, and launches it on a single USB-connected Android device. The Android build requires an Android-capable One CLI on x86_64 Linux with the Android SDK, NDK, and Java installed. DevTools pairing is currently available in the desktop web sandbox.
+Both targets launch native apps. `ios-simulator` uses the configured iPhone 18 Pro simulator and supports live reload. `android` builds a debug APK, installs it with ADB, and launches it on a single USB-connected Android device. The Android build requires an Android-capable One CLI on x86_64 Linux with the Android SDK, NDK, and Java installed.
 
 ## Component previews on macOS
 
