@@ -5,7 +5,6 @@
     "": {
       "name": "@onyxia-js/devtools",
       "dependencies": {
-        "typescript": "^6.0.3",
         "zod": "^4",
       },
       "devDependencies": {
@@ -14,11 +13,13 @@
         "one": "3.9.0",
         "onyxia": "1.0.0-beta.7",
         "react": "19.3.0",
+        "typescript": "6.0.3",
       },
       "peerDependencies": {
         "one": "^3.2.0",
         "onyxia": "^1.0.0-beta.7",
         "react": ">=18.2.0",
+        "typescript": "^6.0.3",
       },
       "optionalPeers": [
         "react",

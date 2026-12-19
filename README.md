@@ -97,7 +97,7 @@ Run `bun run preview` in this checkout to open the sandbox examples in a separat
 
 ### Add previews to a One app
 
-1. Install the package with `bun add -d @onyxia-js/devtools`. Keep One, React and Onyxia installed in the app. Use the same Bun and One CLI you use for native development.
+1. Install Devtools and its required TypeScript peer with `bun add -d @onyxia-js/devtools typescript@^6.0.3`. Keep One, React and Onyxia installed in the app. Use the same Bun and One CLI you use for native development.
 2. Add the preview module to the plugin in the app's `one.config.ts`.
 
    ```ts

@@ -14,7 +14,6 @@
     "test:preview": "cd sandbox && bun ../dist/preview/cli.js --test ../scripts/preview-tests/window.ts"
   },
   "dependencies": {
-    "typescript": "^6.0.3",
     "zod": "^4"
   },
   "version": "0.1.0-beta.1",
@@ -77,14 +76,16 @@
   "peerDependencies": {
     "one": "^3.2.0",
     "onyxia": "^1.0.0-beta.7",
-    "react": ">=18.2.0"
+    "react": ">=18.2.0",
+    "typescript": "^6.0.3"
   },
   "devDependencies": {
     "@onyxia-js/fmt": "0.5.0",
     "@types/bun": "^1",
     "one": "3.9.0",
     "onyxia": "1.0.0-beta.7",
-    "react": "19.3.0"
+    "react": "19.3.0",
+    "typescript": "6.0.3"
   },
   "peerDependenciesMeta": {
     "react": {
