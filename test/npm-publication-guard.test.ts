@@ -32,12 +32,17 @@ test('npm release guard skips only versions recorded from the checked-out commit
       })
       return { code: await process.exited, output: await readFile(output, 'utf8') }
     }
-    expect(await run()).toEqual({ code: 0, output: 'already_published=true\n' })
-    expect(await run({ MOCK_VERSIONS: JSON.stringify(['0.0.0-stage']) })).toEqual({ code: 0, output: 'already_published=false\n' })
+    expect(await run()).toEqual({ code: 0, output: 'already_published=true\nbeta_tag=latest\n' })
+    expect(await run({ MOCK_VERSIONS: JSON.stringify(['0.0.0-stage']) })).toEqual({ code: 0, output: 'already_published=false\nbeta_tag=latest\n' })
+    expect(await run({ MOCK_VERSIONS: JSON.stringify(['0.0.1', '0.1.0-beta.1']) })).toEqual({
+      code: 0, output: 'already_published=false\nbeta_tag=beta\n',
+    })
     expect((await run({ MOCK_PUBLISHED_HEAD: JSON.stringify('b'.repeat(40)) })).code).not.toBe(0)
     expect((await run({ MOCK_PUBLISHED_HEAD: 'null' })).code).not.toBe(0)
     expect((await run({ MOCK_VERSIONS: '{bad json' })).code).not.toBe(0)
     expect((await run({ MOCK_NPM_FAIL: '1' })).code).not.toBe(0)
+    await writeFile(join(root, 'package.json'), JSON.stringify({ version: '0.1.0' }))
+    expect(await run()).toEqual({ code: 0, output: 'already_published=false\n' })
   } finally {
     await rm(root, { recursive: true, force: true })
   }

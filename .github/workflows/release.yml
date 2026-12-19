@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   publish:
+    concurrency: npm-publish
     if: ${{ startsWith(github.event.release.tag_name || inputs.release_tag, 'v') }}
     runs-on: ubuntu-latest
     steps:
@@ -60,13 +61,17 @@ jobs:
         run: |
           version="$(node -p 'require("./package.json").version')"
           npm view @onyxia-js/devtools versions --json > "$RUNNER_TEMP/npm-versions.json"
-          exists="$(VERSION="$version" node -e '
+          publication="$(VERSION="$version" node -e '
             const value = require(process.argv[1]);
             const versions = Array.isArray(value) ? value : [value];
             if (!versions.length || versions.some((item) => typeof item !== "string")) process.exit(1);
-            process.stdout.write(String(versions.includes(process.env.VERSION)));
+            const version = process.env.VERSION;
+            const hasStable = versions.some((item) => /^\d+\.\d+\.\d+$/.test(item));
+            const isBeta = /^\d+\.\d+\.\d+-beta(?:\.|$)/.test(version);
+            console.log("already_published=" + versions.includes(version));
+            if (isBeta) console.log("beta_tag=" + (hasStable ? "beta" : "latest"));
           ' "$RUNNER_TEMP/npm-versions.json")"
-          if [ "$exists" = true ]; then
+          if grep -qx "already_published=true" <<< "$publication"; then
             npm view "@onyxia-js/devtools@$version" gitHead --json > "$RUNNER_TEMP/npm-git-head.json"
             published_head="$(node -e 'const value = require(process.argv[1]); if (typeof value !== "string" || !/^[a-f0-9]{40}$/.test(value)) process.exit(1); process.stdout.write(value)' "$RUNNER_TEMP/npm-git-head.json")"
             if [ "$published_head" != "$(git rev-parse HEAD)" ]; then
@@ -74,10 +79,8 @@ jobs:
               exit 1
             fi
             echo 'This version is already published from the release commit.'
-            echo 'already_published=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'already_published=false' >> "$GITHUB_OUTPUT"
           fi
+          echo "$publication" >> "$GITHUB_OUTPUT"
       - if: ${{ steps.publication.outputs.already_published != 'true' }}
         run: bun install --frozen-lockfile
       - if: ${{ steps.publication.outputs.already_published != 'true' }}
@@ -88,4 +91,4 @@ jobs:
       - if: ${{ steps.publication.outputs.already_published != 'true' }}
         run: npm publish --ignore-scripts --access public --tag "$NPM_DIST_TAG"
         env:
-          NPM_DIST_TAG: ${{ steps.manual-release.outputs.dist_tag || (github.event.release.prerelease && 'beta' || 'latest') }}
+          NPM_DIST_TAG: ${{ steps.publication.outputs.beta_tag || steps.manual-release.outputs.dist_tag || (github.event.release.prerelease && 'beta' || 'latest') }}
