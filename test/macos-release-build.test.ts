@@ -3,6 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
+import { version } from '../package.json'
 
 test('macOS release validates inputs before invoking One with the mapped version', async () => {
   const root = await mkdtemp(join(tmpdir(), 'devtools-release-'))
@@ -51,7 +52,7 @@ test('macOS release validates inputs before invoking One with the mapped version
       ...process.env,
       PATH: `${bin}${delimiter}${process.env.PATH}`,
       TEST_ARGS: output,
-      RELEASE_TAG: 'v0.1.0-beta.0',
+      RELEASE_TAG: `v${version}`,
       RELEASE_BUILD_NUMBER: '42',
       ONE_UPDATE_FEED: 'https://example.test/updates/appcast.xml',
       MACOS_SIGNING_IDENTITY: 'test-identity',
@@ -84,7 +85,7 @@ test('macOS release validates inputs before invoking One with the mapped version
       '--signing-identity',
       'test-identity',
       '--version',
-      '0.1.0',
+      version.split('-')[0],
       '--build-number',
       '42',
       '--update-feed',
