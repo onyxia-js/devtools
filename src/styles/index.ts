@@ -6,7 +6,7 @@ const defaultSource = /(?:^|\/)styled-system\/css(?:\/index)?(?:\.[cm]?[jt]s)?$/
 const sourceFiles = /\.(?:[cm]?[jt]s|[jt]sx)$/
 const printer = ts.createPrinter({ removeComments: true })
 
-function wrapCssCalls(path: string, localPath: string, source: string) {
+function wrapCssCalls(path: string, localPath: string, source: string, guard: boolean) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const bindings = new Map<ts.Node, 'namespace' | 'named'>()
 
@@ -89,11 +89,17 @@ function wrapCssCalls(path: string, localPath: string, source: string) {
       const printed = printer.printNode(ts.EmitHint.Expression, node, file)
       const authored = printed.length > 1024 ? `${printed.slice(0, 1023)}…` : printed
 
+      // One supplies NODE_ENV to the compiler after registering Bun hooks.
+      const prefix = guard
+        ? `(process.env.NODE_ENV === 'development' ? require("@onyxia-js/devtools/bridge").recordDevtoolsStyle(`
+        : `${helper}(`
+      const fallback = guard ? ` : ${source.slice(start, node.end)})` : ''
+
       inserts.push(
-        { at: start, text: `${helper}(` },
+        { at: start, text: prefix },
         {
           at: node.end,
-          text: `,${JSON.stringify(location)},${JSON.stringify(authored)})`,
+          text: `,${JSON.stringify(location)},${JSON.stringify(authored)})${fallback}`,
         },
       )
     }
@@ -114,13 +120,23 @@ function wrapCssCalls(path: string, localPath: string, source: string) {
     cursor = at
   }
 
-  return `${code}${source.slice(cursor)}\nimport { recordDevtoolsStyle as ${helper} } from "@onyxia-js/devtools/bridge";\n`
+  code += source.slice(cursor)
+  if (guard) return code
+
+  return `${code}\nimport { recordDevtoolsStyle as ${helper} } from "@onyxia-js/devtools/bridge";\n`
 }
 
 /** Contributes the Styles panel and Panda CSS instrumentation to DevTools. */
 export const devtoolsModule: import('../index.js').DevtoolsModule = {
   tabs: new URL('./tabs.js', import.meta.url),
-  setup(build, root) {
+  setup(build, root, preview) {
+    const mode = build.config.define?.['process.env.NODE_ENV']
+    const development = mode === '"development"' || mode === "'development'"
+    // One's adapter registers hooks before it has entrypoints or compiler defines.
+    const deferredMode = mode === undefined && build.config.entrypoints.length === 0
+    if (!preview && !development && !deferredMode) return
+
+    const guard = !preview && !development
     build.onLoad({ filter: sourceFiles }, ({ path }) => {
       const localPath = relative(root, path)
 
@@ -134,7 +150,7 @@ export const devtoolsModule: import('../index.js').DevtoolsModule = {
       }
 
       const source = readFileSync(path, 'utf8')
-      const contents = wrapCssCalls(path, localPath, source)
+      const contents = wrapCssCalls(path, localPath, source, guard)
 
       if (contents === undefined) {
         return

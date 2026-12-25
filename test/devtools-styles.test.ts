@@ -37,6 +37,7 @@ export const inactive = () => style("inactive");
     const build = await Bun.build({
       entrypoints: [entrypoint],
       outdir: join(root, 'build'),
+      define: { 'process.env.NODE_ENV': JSON.stringify('development') },
       external: ['@onyxia-js/devtools/bridge'],
       plugins: [devtoolsPlugin({ root, modules: ['@onyxia-js/devtools/styles'] })],
     })

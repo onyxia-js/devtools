@@ -28,7 +28,7 @@ export interface DevtoolsModule {
   /** Absolute path or file URL of a module exporting a `devtoolsTabs` array. */
   tabs?: string | URL
   /** Register synchronous Bun hooks for collecting data in the inspected app. */
-  setup?(build: Parameters<BunPlugin['setup']>[0], root: string): void
+  setup?(build: Parameters<BunPlugin['setup']>[0], root: string, preview?: boolean): void
 }
 
 /**
@@ -93,7 +93,7 @@ export function devtoolsPlugin({
 
   function setup(build: Parameters<BunPlugin['setup']>[0], preview = false) {
     for (const contribution of contributions) {
-      if (!preview || !contribution.productionOnly) contribution.setup?.(build, projectRoot)
+      if (!preview || !contribution.productionOnly) contribution.setup?.(build, projectRoot, preview)
     }
 
     if (!entries.length) return

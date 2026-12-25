@@ -81,17 +81,14 @@ export function attachWebDevtools(options: DevtoolsBridgeOptions) {
 
 ### Capture Panda CSS calls
 
-Use the [DevTools Styles Bun plugin](../styles/README.md) in the app's development build to include executed style calls in the bridge snapshots.
+Use the [DevTools Styles Bun plugin](../styles/README.md) in the app's One config to include executed style calls in development bridge snapshots. The plugin uses One’s build mode automatically.
 
 ```ts
 import { devtoolsPlugin } from '@onyxia-js/devtools'
 
 export default {
   bun: {
-    plugins:
-      process.env.NODE_ENV === 'development'
-        ? [devtoolsPlugin({ instrumentation: ['@onyxia-js/devtools/styles'] })]
-        : [],
+    plugins: [devtoolsPlugin({ instrumentation: ['@onyxia-js/devtools/styles'] })],
   },
 }
 ```

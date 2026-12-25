@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { devtoolsPlugin } from '@onyxia-js/devtools'
+import { devtoolsPlugin, previewPlugins } from '@onyxia-js/devtools'
 import { productionTweaks } from 'onyxia/tweaks/bun'
 
 test.each(['modules', 'panels', 'instrumentation'] as const)(
@@ -30,6 +30,7 @@ test.each(['modules', 'panels', 'instrumentation'] as const)(
         entrypoints: [entry],
         outdir: join(root, 'out'),
         packages: 'external',
+        define: { 'process.env.NODE_ENV': JSON.stringify('development') },
         plugins: [
           devtoolsPlugin({
             [mode]: ['@onyxia-js/devtools/styles'],
@@ -45,6 +46,48 @@ test.each(['modules', 'panels', 'instrumentation'] as const)(
       expect(output.includes('id: "styles"')).toBe(mode !== 'instrumentation')
       expect(output).not.toContain('id: "tweaks"')
       expect(output.includes('__onyxiaRecordStyle(css(')).toBe(mode !== 'panels')
+
+      const plugin = devtoolsPlugin({
+        [mode]: ['@onyxia-js/devtools/styles'],
+        root: import.meta.dir,
+      })
+      const config = { entrypoints: [entry], packages: 'external' as const }
+      const define = { 'process.env.NODE_ENV': JSON.stringify('production') }
+      const production = await Bun.build({ ...config, define, plugins: [plugin] })
+      const productionOutput = await production.outputs[0].text()
+
+      expect(productionOutput.includes('id: "styles"')).toBe(mode !== 'instrumentation')
+      expect(productionOutput).not.toContain('@onyxia-js/devtools/bridge')
+      expect(productionOutput).not.toContain('recordDevtoolsStyle')
+
+      const unspecified = await Bun.build({ ...config, plugins: [plugin] })
+      expect(await unspecified.outputs[0].text()).not.toContain('recordDevtoolsStyle')
+
+      const preview = await Bun.build({ ...config, plugins: previewPlugins([plugin]) })
+      expect((await preview.outputs[0].text()).includes('__onyxiaRecordStyle(css(')).toBe(
+        mode !== 'panels',
+      )
+
+      // One exposes the mode to its compiler, but omits it from the plugin builder.
+      const oneAdapter = {
+        name: plugin.name,
+        setup(build: Parameters<typeof plugin.setup>[0]) {
+          return plugin.setup({ ...build, config: { ...build.config, entrypoints: [], define: undefined } })
+        },
+      }
+      const oneProduction = await Bun.build({ ...config, define, plugins: [oneAdapter] })
+      const oneOutput = await oneProduction.outputs[0].text()
+      expect(oneOutput).not.toContain('@onyxia-js/devtools/bridge')
+      expect(oneOutput).not.toContain('recordDevtoolsStyle')
+
+      const oneDevelopment = await Bun.build({
+        ...config,
+        define: { 'process.env.NODE_ENV': JSON.stringify('development') },
+        plugins: [oneAdapter],
+      })
+      expect((await oneDevelopment.outputs[0].text()).includes('recordDevtoolsStyle')).toBe(
+        mode !== 'panels',
+      )
     } finally {
       await rm(root, { recursive: true, force: true })
     }

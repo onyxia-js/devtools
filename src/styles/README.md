@@ -33,7 +33,7 @@ export function attachWebDevtools(options: DevtoolsBridgeOptions) {
 
 ### Set up Panda and the styles plugin
 
-In One, run `bunx panda build` with your existing Panda config and import the generated stylesheet. Run `bunx panda dev` to rebuild the stylesheet as sources change. Use the CLI path if your build rejects the `onLoad.defer` hook used by `@pandacss/bun`. [Panda CLI guide](https://panda-css.com/docs/get-started/cli) Add the Styles module to the DevTools app config to show the tab. Use the same config in the inspected app’s development build to capture calls, then connect it using the [DevTools bridge](../bridge/README.md). The plugin preserves each call and its result.
+In One, run `bunx panda build` with your existing Panda config and import the generated stylesheet. Run `bunx panda dev` to rebuild the stylesheet as sources change. Use the CLI path if your build rejects the `onLoad.defer` hook used by `@pandacss/bun`. [Panda CLI guide](https://panda-css.com/docs/get-started/cli) Add the Styles module to the DevTools app config to show the tab. Register the plugin in the inspected app to capture calls automatically in development and component previews, then connect it using the [DevTools bridge](../bridge/README.md). The plugin preserves each call and its result.
 
 ```ts
 // one.config.ts
@@ -41,10 +41,7 @@ import { devtoolsPlugin } from '@onyxia-js/devtools'
 
 export default {
   bun: {
-    plugins:
-      process.env.NODE_ENV === 'development'
-        ? [devtoolsPlugin({ modules: ['@onyxia-js/devtools/styles'] })]
-        : [],
+    plugins: [devtoolsPlugin({ modules: ['@onyxia-js/devtools/styles'] })],
   },
 }
 ```
